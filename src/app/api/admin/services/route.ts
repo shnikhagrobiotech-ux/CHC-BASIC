@@ -186,6 +186,17 @@ export async function DELETE(request: NextRequest) {
     return fail("Service not found.", 404);
   }
 
+  const refEnquiries = await prisma.enquiry.count({
+    where: { interestedService: target.name },
+  });
+  if (refEnquiries > 0) {
+    return fail(
+      `Cannot delete "${target.name}" because ${refEnquiries} enquiry record(s) reference it. Unpublish it instead.`,
+      409,
+      "SERVICE_IN_USE"
+    );
+  }
+
   await prisma.service.delete({ where: { id } });
   await writeAuditLog({
     actor: guard.session.displayName,

@@ -2,11 +2,14 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Download,
   Eye,
   MessageCircle,
   PhoneCall,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
   X,
@@ -37,6 +40,10 @@ export function EnquiriesModule({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [serviceFilter, setServiceFilter] = useState("ALL");
+  const [staffFilter, setStaffFilter] = useState("ALL");
+  const [sourceFilter, setSourceFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const pageSize = 10;
   const [selected, setSelected] = useState<EnquiryRecord | null>(null);
@@ -54,12 +61,24 @@ export function EnquiriesModule({
     () => Array.from(new Set(enquiries.map((e) => e.interestedService).filter(Boolean))),
     [enquiries]
   );
+  const staffOptions = useMemo(
+    () => Array.from(new Set(enquiries.map((e) => e.assignedStaff).filter(Boolean))),
+    [enquiries]
+  );
+  const sourceOptions = useMemo(
+    () => Array.from(new Set(enquiries.map((e) => e.source).filter(Boolean))),
+    [enquiries]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return enquiries.filter((e) => {
       if (statusFilter !== "ALL" && e.status !== statusFilter) return false;
       if (serviceFilter !== "ALL" && e.interestedService !== serviceFilter) return false;
+      if (staffFilter !== "ALL" && e.assignedStaff !== staffFilter) return false;
+      if (sourceFilter !== "ALL" && e.source !== sourceFilter) return false;
+      if (dateFrom && e.createdAtIso && e.createdAtIso.slice(0, 10) < dateFrom) return false;
+      if (dateTo && e.createdAtIso && e.createdAtIso.slice(0, 10) > dateTo) return false;
       if (!q) return true;
       return (
         e.referenceNo.toLowerCase().includes(q) ||
@@ -70,7 +89,28 @@ export function EnquiriesModule({
         (e.utmCampaign ?? "").toLowerCase().includes(q)
       );
     });
-  }, [enquiries, search, statusFilter, serviceFilter]);
+  }, [enquiries, search, statusFilter, serviceFilter, staffFilter, sourceFilter, dateFrom, dateTo]);
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const hasFilters =
+    search !== "" ||
+    statusFilter !== "ALL" ||
+    serviceFilter !== "ALL" ||
+    staffFilter !== "ALL" ||
+    sourceFilter !== "ALL" ||
+    dateFrom !== "" ||
+    dateTo !== "";
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setServiceFilter("ALL");
+    setStaffFilter("ALL");
+    setSourceFilter("ALL");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -139,9 +179,42 @@ export function EnquiriesModule({
 
   return (
     <div className="space-y-4">
-      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-900/[0.08] dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 bg-[#F5F7FA] dark:bg-[#1A1E28] min-w-[220px] flex-1 max-w-xs">
+      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-900/[0.08] dark:border-white/10 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm font-medium text-[#111827] dark:text-white">
+            Showing {filtered.length} of {enquiries.length} enquiries
+          </div>
+          <div className="flex items-center gap-2">
+            {hasFilters && (
+              <button
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Clear filters</span>
+              </button>
+            )}
+            {staffRole === "SUPER_ADMIN" && (
+              <a
+                href="/api/admin/enquiries?format=csv"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium hover:bg-slate-50 dark:hover:bg-white/5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export CSV</span>
+              </a>
+            )}
+            <button
+              onClick={() => setCreating(true)}
+              className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Enquiry</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <div className="lg:col-span-2 flex items-center gap-2 h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 bg-[#F5F7FA] dark:bg-[#1A1E28]">
             <Search className="w-3.5 h-3.5 text-[#525B6C]" />
             <input
               value={search}
@@ -159,7 +232,7 @@ export function EnquiriesModule({
               setStatusFilter(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
           >
             <option value="ALL">All statuses</option>
             {ENQUIRY_STATUSES.map((s) => (
@@ -172,32 +245,64 @@ export function EnquiriesModule({
               setServiceFilter(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
           >
             <option value="ALL">All services</option>
             {serviceOptions.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
+          <select
+            value={staffFilter}
+            onChange={(e) => {
+              setStaffFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+          >
+            <option value="ALL">All assignees</option>
+            {staffOptions.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            value={sourceFilter}
+            onChange={(e) => {
+              setSourceFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+          >
+            <option value="ALL">All sources</option>
+            {sourceOptions.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex items-center gap-2">
-          {staffRole === "SUPER_ADMIN" && (
-            <a
-              href="/api/admin/enquiries?format=csv"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium hover:bg-slate-50 dark:hover:bg-white/5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </a>
-          )}
-          <button
-            onClick={() => setCreating(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Enquiry</span>
-          </button>
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#525B6C]">
+          <span>Date range:</span>
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter enquiries from date"
+            className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A1E28]"
+          />
+          <span>to</span>
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
+            aria-label="Filter enquiries to date"
+            className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1A1E28]"
+          />
         </div>
       </div>
 
@@ -241,8 +346,16 @@ export function EnquiriesModule({
                       {e.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-[#525B6C]">
-                    <div>{e.followUpDate || "—"}</div>
+                  <td className="px-4 py-3 text-xs text-[#525B6C]">
+                    <div className="flex items-center gap-1.5">
+                      <span>{e.followUpDate || "—"}</span>
+                      {e.followUpDate && e.followUpDate === todayIso && e.status !== "Closed" && e.status !== "Converted" && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Due today</span>
+                      )}
+                      {e.followUpDate && e.followUpDate < todayIso && e.status !== "Closed" && e.status !== "Converted" && (
+                        <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium">Overdue</span>
+                      )}
+                    </div>
                     <div>{e.assignedStaff}</div>
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -579,6 +692,26 @@ export function ServicesModule({
   onToast: (msg: string) => void;
 }) {
   const [editing, setEditing] = useState<Partial<FinancialService> | null>(null);
+  const [search, setSearch] = useState("");
+  const [catFilter, setCatFilter] = useState("ALL");
+  const [pubFilter, setPubFilter] = useState("ALL");
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return services
+      .filter((s) => {
+        if (catFilter !== "ALL" && s.category !== catFilter) return false;
+        if (pubFilter === "PUBLISHED" && !s.active) return false;
+        if (pubFilter === "UNPUBLISHED" && s.active) return false;
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          s.slug.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => a.displayOrder - b.displayOrder);
+  }, [services, search, catFilter, pubFilter]);
 
   const saveService = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -600,6 +733,8 @@ export function ServicesModule({
   };
 
   const toggleActive = async (s: FinancialService) => {
+    const actionLabel = s.active ? "unpublish" : "publish";
+    if (!window.confirm(`Confirm ${actionLabel} "${s.name}" on the public website?`)) return;
     const res = await fetch("/api/admin/services", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -611,18 +746,67 @@ export function ServicesModule({
     }
   };
 
-  const deleteService = async (id: string) => {
-    if (!window.confirm("Delete this service?")) return;
-    const res = await fetch(`/api/admin/services?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+  const updateOrder = async (s: FinancialService, delta: -1 | 1) => {
+    const nextOrder = Math.max(1, s.displayOrder + delta);
+    const res = await fetch("/api/admin/services", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: s.id, displayOrder: nextOrder }),
+    });
+    if (res.ok) {
+      onToast(`Updated display order for ${s.name}.`);
+      await onRefresh();
+    }
+  };
+
+  const deleteService = async (s: FinancialService) => {
+    if (!window.confirm(`Delete service "${s.name}"? Services with existing enquiries cannot be deleted.`)) return;
+    const res = await fetch(`/api/admin/services?id=${encodeURIComponent(s.id)}`, { method: "DELETE" });
+    const d = await res.json().catch(() => null);
     if (res.ok) {
       onToast("Service deleted.");
       await onRefresh();
+    } else {
+      onToast(d?.statusMessage || "Unable to delete service.");
     }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-900/[0.08] dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="flex items-center gap-2 h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 bg-[#F5F7FA] dark:bg-[#1A1E28] min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-[#525B6C]" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search services..."
+              className="bg-transparent text-xs outline-none w-full"
+            />
+          </div>
+          <select
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+          >
+            <option value="ALL">All categories</option>
+            <option value="Loans">Loans</option>
+            <option value="Credit Cards">Credit Cards</option>
+            <option value="Credit Score">Credit Score</option>
+            <option value="Credit Improvement">Credit Improvement</option>
+            <option value="Investments">Investments</option>
+          </select>
+          <select
+            value={pubFilter}
+            onChange={(e) => setPubFilter(e.target.value)}
+            className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-xs bg-white dark:bg-[#1A1E28]"
+          >
+            <option value="ALL">All statuses</option>
+            <option value="PUBLISHED">Published</option>
+            <option value="UNPUBLISHED">Unpublished</option>
+          </select>
+        </div>
+
         <button
           onClick={() =>
             setEditing({
@@ -632,13 +816,13 @@ export function ServicesModule({
               shortDescription: "",
               detailedDescription: "",
               eligibilityInfo: "",
-              ctaLabel: "Enquire Now",
+              ctaLabel: "Get Financial Assistance",
               ctaDestination: "/enquiry",
               active: true,
               displayOrder: services.length + 1,
             })
           }
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0968D5] text-white text-xs font-medium cursor-pointer"
+          className="inline-flex items-center gap-1.5 h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>New Service</span>
@@ -646,32 +830,38 @@ export function ServicesModule({
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">
-        {services.map((s) => (
-          <div key={s.id} className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-900/[0.08] dark:border-white/10 p-5 space-y-3 text-xs">
+        {filtered.map((s) => (
+          <div key={s.id} className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-900/[0.08] dark:border-white/10 p-5 space-y-3 text-sm">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <span className="text-[11px] font-mono text-[#0968D5]">{s.category} · #{s.displayOrder}</span>
-                <h3 className="text-sm font-medium text-[#111827] dark:text-white">{s.name}</h3>
-                <p className="text-[11px] text-[#525B6C]">/services/{s.slug}</p>
+                <span className="text-xs font-mono text-[#0968D5]">{s.category} · Order #{s.displayOrder}</span>
+                <h3 className="text-base font-medium text-[#111827] dark:text-white mt-0.5">{s.name}</h3>
+                <p className="text-xs text-[#525B6C]">/services/{s.slug} · Updated {s.updatedAt}</p>
               </div>
-              <span className={`px-2 py-0.5 rounded-full font-medium ${s.active ? "bg-[#ECFDF5] text-[#15803D]" : "bg-slate-100 text-slate-600"}`}>
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${s.active ? "bg-[#ECFDF5] text-[#15803D]" : "bg-slate-100 text-slate-600"}`}>
                 {s.active ? "Published" : "Unpublished"}
               </span>
             </div>
-            <p className="text-[#4B5565] dark:text-[#A3A9B8] line-clamp-2">{s.shortDescription}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
-              <button onClick={() => setEditing(s)} className="px-2.5 py-1 rounded border border-slate-200 dark:border-white/10 cursor-pointer">
+            <p className="text-[13px] text-[#4B5565] dark:text-[#A3A9B8] line-clamp-2">{s.shortDescription}</p>
+            <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-100 dark:border-white/10 text-xs">
+              <button onClick={() => setEditing(s)} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
                 Edit
               </button>
-              <button onClick={() => toggleActive(s)} className="px-2.5 py-1 rounded border border-slate-200 dark:border-white/10 cursor-pointer">
+              <button onClick={() => toggleActive(s)} className="h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-white/5">
                 {s.active ? "Unpublish" : "Publish"}
               </button>
-              <a href={`/services/${s.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-200 dark:border-white/10">
-                <Eye className="w-3 h-3" /> Preview
+              <a href={`/services/${s.slug}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 font-medium hover:bg-slate-50 dark:hover:bg-white/5">
+                <Eye className="w-3.5 h-3.5" /> Preview
               </a>
+              <button onClick={() => updateOrder(s, -1)} title="Move up" className="h-8 px-2 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer">
+                <ArrowUp className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => updateOrder(s, 1)} title="Move down" className="h-8 px-2 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer">
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
               {staffRole === "SUPER_ADMIN" && (
-                <button onClick={() => deleteService(s.id)} className="ml-auto text-red-600 cursor-pointer">
-                  <Trash2 className="w-3.5 h-3.5" />
+                <button onClick={() => deleteService(s)} title="Delete service" className="ml-auto p-1.5 text-red-600 cursor-pointer">
+                  <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>

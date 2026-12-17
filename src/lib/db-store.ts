@@ -801,6 +801,7 @@ export async function readEnquiriesFromDb(): Promise<EnquiryRecord[]> {
     internalNotes: r.internalNotes,
     assignedStaff: r.assignedStaff,
     createdAt: formatDisplayDate(r.createdAt),
+    createdAtIso: r.createdAt.toISOString(),
     updatedAt: formatDisplayDate(r.updatedAt),
   }));
 }

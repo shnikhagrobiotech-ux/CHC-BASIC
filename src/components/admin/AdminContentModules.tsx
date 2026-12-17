@@ -5,6 +5,19 @@ import { ArrowDown, ArrowUp, Copy, Eye, Plus, RotateCcw, Save, Trash2, Upload, X
 import type { BannerItem, CmsPage, HomepageContent, MediaAsset, NavigationConfig, StaffRole } from "@/lib/types";
 import type { AdminOverviewData, BlogEntry, FaqEntry } from "./admin-types";
 
+const SECTION_LABELS: Record<string, string> = {
+  hero: "Hero Banner",
+  services: "Service Directory",
+  featuredProducts: "Featured Financial Products",
+  creditServices: "Credit Assistance",
+  banners: "Promotional Banners",
+  calculator: "EMI Calculator",
+  partners: "Banking Directory",
+  trust: "Trust & Disclosures",
+  faqs: "Frequently Asked Questions",
+  ctaBand: "Call to Action",
+};
+
 export function HomepageCmsModule({
   data,
   onRefresh,
@@ -15,14 +28,20 @@ export function HomepageCmsModule({
   onToast: (msg: string) => void;
 }) {
   const [draft, setDraft] = useState<HomepageContent>(() => structuredClone(data.cmsHomepage.draft));
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const patchDraft = (patch: Partial<HomepageContent>) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+    setDirty(true);
+  };
 
   const moveSection = (idx: number, dir: -1 | 1) => {
     const next = [...draft.sectionOrder];
     const target = idx + dir;
     if (target < 0 || target >= next.length) return;
     [next[idx], next[target]] = [next[target], next[idx]];
-    setDraft({ ...draft, sectionOrder: next });
+    patchDraft({ sectionOrder: next });
   };
 
   const saveDraft = async () => {
@@ -34,6 +53,7 @@ export function HomepageCmsModule({
         body: JSON.stringify({ draft }),
       });
       if (res.ok) {
+        setDirty(false);
         onToast("Homepage draft saved.");
         await onRefresh();
       } else {
@@ -45,6 +65,7 @@ export function HomepageCmsModule({
   };
 
   const publishLive = async () => {
+    if (!window.confirm("Publish these homepage changes live to the public website?")) return;
     setSaving(true);
     try {
       const res = await fetch("/api/admin/cms", {
@@ -53,6 +74,7 @@ export function HomepageCmsModule({
         body: JSON.stringify({ action: "publish", draft, summary: "Published via Admin CMS" }),
       });
       if (res.ok) {
+        setDirty(false);
         onToast("Homepage published live.");
         await onRefresh();
       }
@@ -69,67 +91,123 @@ export function HomepageCmsModule({
       body: JSON.stringify({ action: "rollback", revisionId }),
     });
     if (res.ok) {
+      setDirty(false);
       onToast(`Rolled back to ${revisionId}.`);
       await onRefresh();
     }
   };
 
   return (
-    <div className="space-y-5 text-xs">
+    <div className="space-y-5 text-sm">
       <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-medium">Homepage Configuration &amp; Publishing</h3>
-          <p className="text-[#525B6C]">Save draft, preview live layout, publish, or rollback revisions.</p>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-medium">Homepage Configuration &amp; Publishing</h3>
+            {dirty && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium">
+                Unsaved changes
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[#525B6C] mt-0.5">
+            Save draft, preview live layout, publish updates, or restore an earlier revision.
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a href="/?preview=1" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 font-medium">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <a href="/?preview=1" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-slate-200 dark:border-white/10 font-medium">
             <Eye className="w-3.5 h-3.5" /> Preview Draft
           </a>
-          <button disabled={saving} onClick={saveDraft} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-white/10 font-medium cursor-pointer">
+          <button disabled={saving} onClick={saveDraft} className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-slate-200 dark:border-white/10 font-medium cursor-pointer">
             <Save className="w-3.5 h-3.5" /> Save Draft
           </button>
-          <button disabled={saving} onClick={publishLive} className="px-4 py-2 rounded-lg bg-[#0968D5] text-white font-medium cursor-pointer">
+          <button disabled={saving} onClick={publishLive} className="h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white font-medium cursor-pointer">
             Publish Live
           </button>
         </div>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-4">
-          <h4 className="text-sm font-medium border-b border-slate-100 dark:border-white/10 pb-2">Hero &amp; Section Copy</h4>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium mb-1">Hero Eyebrow</label>
-              <input value={draft.heroEyebrow} onChange={(e) => setDraft({ ...draft, heroEyebrow: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+        <div className="lg:col-span-8 bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-5 text-xs">
+          <div className="space-y-3">
+            <h4 className="text-base font-medium border-b border-slate-100 dark:border-white/10 pb-2">
+              Hero Banner &amp; Actions
+            </h4>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium mb-1">Hero Eyebrow</label>
+                <input value={draft.heroEyebrow} onChange={(e) => patchDraft({ heroEyebrow: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Hero Artwork Image URL</label>
+                <input value={draft.heroArtworkImage} onChange={(e) => patchDraft({ heroArtworkImage: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
             </div>
             <div>
-              <label className="block font-medium mb-1">Hero Primary CTA</label>
-              <input value={draft.heroPrimaryCtaLabel} onChange={(e) => setDraft({ ...draft, heroPrimaryCtaLabel: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
-            </div>
-          </div>
-          <div>
-            <label className="block font-medium mb-1">Hero Headline</label>
-            <input value={draft.heroTitle} onChange={(e) => setDraft({ ...draft, heroTitle: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
-          </div>
-          <div>
-            <label className="block font-medium mb-1">Hero Description</label>
-            <textarea rows={2} value={draft.heroDescription} onChange={(e) => setDraft({ ...draft, heroDescription: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
-          </div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block font-medium mb-1">Services Heading</label>
-              <input value={draft.servicesHeading} onChange={(e) => setDraft({ ...draft, servicesHeading: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              <label className="block font-medium mb-1">Hero Headline</label>
+              <input value={draft.heroTitle} onChange={(e) => patchDraft({ heroTitle: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
             </div>
             <div>
-              <label className="block font-medium mb-1">Calculator Heading</label>
-              <input value={draft.calculatorHeading} onChange={(e) => setDraft({ ...draft, calculatorHeading: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              <label className="block font-medium mb-1">Hero Description</label>
+              <textarea rows={2} value={draft.heroDescription} onChange={(e) => patchDraft({ heroDescription: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium mb-1">Primary CTA Label</label>
+                <input value={draft.heroPrimaryCtaLabel} onChange={(e) => patchDraft({ heroPrimaryCtaLabel: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Primary CTA Destination</label>
+                <input value={draft.heroPrimaryCtaHref} onChange={(e) => patchDraft({ heroPrimaryCtaHref: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Secondary CTA Label</label>
+                <input value={draft.heroSecondaryCtaLabel} onChange={(e) => patchDraft({ heroSecondaryCtaLabel: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Secondary CTA Destination</label>
+                <input value={draft.heroSecondaryCtaHref} onChange={(e) => patchDraft({ heroSecondaryCtaHref: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-white/10">
+            <h4 className="text-base font-medium">Section Headings &amp; Call to Action</h4>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium mb-1">Service Directory Heading</label>
+                <input value={draft.servicesHeading} onChange={(e) => patchDraft({ servicesHeading: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Featured Financial Products Heading</label>
+                <input value={draft.featuredProductsHeading} onChange={(e) => patchDraft({ featuredProductsHeading: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Credit Assistance Heading</label>
+                <input value={draft.creditServiceHeading} onChange={(e) => patchDraft({ creditServiceHeading: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">EMI Calculator Heading</label>
+                <input value={draft.calculatorHeading} onChange={(e) => patchDraft({ calculatorHeading: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Call to Action Title</label>
+                <input value={draft.ctaBandTitle} onChange={(e) => patchDraft({ ctaBandTitle: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+              <div>
+                <label className="block font-medium mb-1">Call to Action Button</label>
+                <input value={draft.ctaBandPrimaryLabel} onChange={(e) => patchDraft({ ctaBandPrimaryLabel: e.target.value })} className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
+              </div>
+            </div>
+            <div>
+              <label className="block font-medium mb-1">Footer Summary</label>
+              <textarea rows={2} value={draft.footerSummary} onChange={(e) => patchDraft({ footerSummary: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent" />
             </div>
           </div>
         </div>
 
-        <div className="lg:col-span-4 space-y-5">
+        <div className="lg:col-span-4 space-y-5 text-xs">
           <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2">
-            <h4 className="text-sm font-medium pb-2 border-b border-slate-100 dark:border-white/10">Section Order &amp; Visibility</h4>
+            <h4 className="text-base font-medium pb-2 border-b border-slate-100 dark:border-white/10">Section Order &amp; Visibility</h4>
             {draft.sectionOrder.map((key, idx) => (
               <div key={key} className="flex items-center justify-between py-1.5 border-b border-slate-100 dark:border-white/5 last:border-0">
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -137,31 +215,32 @@ export function HomepageCmsModule({
                     type="checkbox"
                     checked={draft.visibleSections[key] !== false}
                     onChange={(e) =>
-                      setDraft({
-                        ...draft,
+                      patchDraft({
                         visibleSections: { ...draft.visibleSections, [key]: e.target.checked },
                       })
                     }
                   />
-                  <span className="font-mono">{key}</span>
+                  <span className="font-medium text-[#111827] dark:text-white">
+                    {SECTION_LABELS[key] ?? key}
+                  </span>
                 </label>
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => moveSection(idx, -1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><ArrowUp className="w-3 h-3" /></button>
-                  <button type="button" onClick={() => moveSection(idx, 1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><ArrowDown className="w-3 h-3" /></button>
+                  <button type="button" onClick={() => moveSection(idx, -1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><ArrowUp className="w-3.5 h-3.5" /></button>
+                  <button type="button" onClick={() => moveSection(idx, 1)} className="p-1 rounded hover:bg-slate-100 dark:hover:bg-white/10 cursor-pointer"><ArrowDown className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             ))}
           </div>
 
           <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2">
-            <h4 className="text-sm font-medium pb-2 border-b border-slate-100 dark:border-white/10">Revision History</h4>
+            <h4 className="text-base font-medium pb-2 border-b border-slate-100 dark:border-white/10">Revision History</h4>
             {data.cmsHomepage.revisions.slice(0, 5).map((r) => (
               <div key={r.id} className="flex items-center justify-between py-1.5">
                 <div>
                   <div className="font-mono text-[#0968D5]">{r.id}</div>
                   <div className="text-[11px] text-[#525B6C]">{r.savedAt} · {r.actor}</div>
                 </div>
-                <button onClick={() => rollback(r.id)} className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 dark:border-white/10 cursor-pointer">
+                <button onClick={() => rollback(r.id)} className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-slate-200 dark:border-white/10 cursor-pointer">
                   <RotateCcw className="w-3 h-3" /> Rollback
                 </button>
               </div>

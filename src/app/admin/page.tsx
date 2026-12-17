@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -53,49 +53,156 @@ import {
 } from "@/components/admin/AdminSystemModules";
 import type { AdminModuleTab, AdminOverviewData } from "@/components/admin/admin-types";
 
+interface NavItem {
+  id: AdminModuleTab;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  superOnly?: boolean;
+}
+
 interface NavGroup {
   group: string;
-  items: { id: AdminModuleTab; label: string; icon: React.ComponentType<{ className?: string }>; superOnly?: boolean }[];
+  items: NavItem[];
 }
 
 const SIDEBAR_GROUPS: NavGroup[] = [
   {
     group: "Overview",
-    items: [{ id: "dashboard", label: "Dashboard", icon: LayoutDashboard }],
+    items: [
+      {
+        id: "dashboard",
+        label: "Dashboard",
+        description: "Track inbound enquiries, follow-ups, conversions, and website status.",
+        icon: LayoutDashboard,
+      },
+    ],
   },
   {
     group: "Business",
     items: [
-      { id: "enquiries", label: "Enquiries", icon: ClipboardList },
-      { id: "customers", label: "Customers", icon: Users },
-      { id: "services", label: "Services", icon: Briefcase },
-      { id: "products", label: "Products", icon: CreditCard },
-      { id: "banks", label: "Banks", icon: Building2 },
+      {
+        id: "enquiries",
+        label: "Enquiries",
+        description: "Search, filter, assign, and update customer callback enquiries.",
+        icon: ClipboardList,
+      },
+      {
+        id: "customers",
+        label: "Customers",
+        description: "View registered and enquiring customers with email verification status.",
+        icon: Users,
+      },
+      {
+        id: "services",
+        label: "Services",
+        description: "Manage service pages, eligibility disclosures, and publication status.",
+        icon: Briefcase,
+      },
+      {
+        id: "products",
+        label: "Products",
+        description: "Maintain verified informational loan and credit card listings.",
+        icon: CreditCard,
+      },
+      {
+        id: "banks",
+        label: "Banks",
+        description: "Manage bank, NBFC, and card issuer directory records.",
+        icon: Building2,
+      },
     ],
   },
   {
     group: "Website CMS",
     items: [
-      { id: "homepage", label: "Homepage", icon: PanelLeft },
-      { id: "pages", label: "Pages", icon: FileText },
-      { id: "banners", label: "Banners", icon: Layers },
-      { id: "navigation", label: "Navigation", icon: NavIcon },
-      { id: "media", label: "Media", icon: ImageIcon },
-      { id: "blogs", label: "Blogs", icon: FileText },
-      { id: "faqs", label: "FAQs", icon: HelpCircle },
-      { id: "seo", label: "SEO", icon: Globe },
+      {
+        id: "homepage",
+        label: "Homepage",
+        description: "Edit homepage copy, section order, visibility, drafts, and revisions.",
+        icon: PanelLeft,
+      },
+      {
+        id: "pages",
+        label: "Pages",
+        description: "Edit About Us, Contact, Privacy Policy, Terms, Disclaimer, and custom pages.",
+        icon: FileText,
+      },
+      {
+        id: "banners",
+        label: "Banners",
+        description: "Manage promotional carousel banners for desktop and mobile.",
+        icon: Layers,
+      },
+      {
+        id: "navigation",
+        label: "Navigation",
+        description: "Configure header menus, dropdowns, and mobile navigation links.",
+        icon: NavIcon,
+      },
+      {
+        id: "media",
+        label: "Media",
+        description: "Upload validated images and manage media library references.",
+        icon: ImageIcon,
+      },
+      {
+        id: "blogs",
+        label: "Blogs",
+        description: "Write, edit, and publish financial education articles.",
+        icon: FileText,
+      },
+      {
+        id: "faqs",
+        label: "FAQs",
+        description: "Manage frequently asked questions across categories and services.",
+        icon: HelpCircle,
+      },
+      {
+        id: "seo",
+        label: "SEO",
+        description: "Inspect meta titles, indexing controls, sitemap.xml, and robots.txt.",
+        icon: Globe,
+      },
     ],
   },
   {
     group: "Administration",
     items: [
-      { id: "support", label: "Support", icon: MessageSquare },
-      { id: "staff", label: "Staff", icon: ShieldCheck, superOnly: true },
-      { id: "audit", label: "Audit Logs", icon: Activity, superOnly: true },
-      { id: "settings", label: "Settings", icon: Settings, superOnly: true },
+      {
+        id: "support",
+        label: "Support",
+        description: "Review and respond to customer portal support requests.",
+        icon: MessageSquare,
+      },
+      {
+        id: "staff",
+        label: "Staff",
+        description: "Manage administrator and staff accounts, roles, and active status.",
+        icon: ShieldCheck,
+        superOnly: true,
+      },
+      {
+        id: "audit",
+        label: "Audit Logs",
+        description: "Inspect authentication, CMS, and administrative activity history.",
+        icon: Activity,
+        superOnly: true,
+      },
+      {
+        id: "settings",
+        label: "Settings",
+        description: "Configure website branding, helpline numbers, address, and copyright.",
+        icon: Settings,
+        superOnly: true,
+      },
     ],
   },
 ];
+
+const VALID_TABS = new Set<AdminModuleTab>(
+  SIDEBAR_GROUPS.flatMap((g) => g.items.map((i) => i.id))
+);
 
 export default function AdminDashboardPage() {
   const router = useRouter();
@@ -105,6 +212,8 @@ export default function AdminDashboardPage() {
   const [data, setData] = useState<AdminOverviewData | null>(null);
 
   const [tab, setTab] = useState<AdminModuleTab>("dashboard");
+  const [dateWindow, setDateWindow] = useState<"all" | "30d" | "7d">("30d");
+  const [snapshotNowMs, setSnapshotNowMs] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
@@ -115,6 +224,16 @@ export default function AdminDashboardPage() {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((cur) => (cur === msg ? "" : cur)), 3500);
+  };
+
+  const selectTab = (next: AdminModuleTab) => {
+    setTab(next);
+    setMobileNavOpen(false);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", next);
+      window.history.replaceState({}, "", url.toString());
+    }
   };
 
   const fetchOverview = async () => {
@@ -136,6 +255,7 @@ export default function AdminDashboardPage() {
         setAuthenticated(true);
         setRoleError(false);
         setData(json.response);
+        setSnapshotNowMs(Date.now());
       }
     } finally {
       setSyncing(false);
@@ -145,10 +265,18 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     let active = true;
+    const urlTab =
+      typeof window !== "undefined"
+        ? (new URLSearchParams(window.location.search).get("tab") as AdminModuleTab | null)
+        : null;
+
     fetch("/api/admin/overview")
       .then(async (res) => ({ status: res.status, ok: res.ok, json: await res.json().catch(() => null) }))
       .then(({ status, ok, json }) => {
         if (!active) return;
+        if (urlTab && VALID_TABS.has(urlTab)) {
+          setTab(urlTab);
+        }
         if (status === 401) {
           setAuthenticated(false);
           setRoleError(false);
@@ -159,6 +287,7 @@ export default function AdminDashboardPage() {
           setAuthenticated(true);
           setRoleError(false);
           setData(json.response);
+          setSnapshotNowMs(Date.now());
         }
       })
       .finally(() => {
@@ -175,14 +304,87 @@ export default function AdminDashboardPage() {
     router.refresh();
   };
 
-  const activeTitle =
-    SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab)?.label ?? "Dashboard";
+  const activeMeta =
+    SIDEBAR_GROUPS.flatMap((g) => g.items).find((i) => i.id === tab) ??
+    SIDEBAR_GROUPS[0].items[0];
+
+  // Real date-windowed dashboard computations from database records
+  const dashboardStats = useMemo(() => {
+    if (!data) return null;
+    const nowMs = snapshotNowMs;
+    const cutoffMs =
+      dateWindow === "7d"
+        ? nowMs - 7 * 86_400_000
+        : dateWindow === "30d"
+          ? nowMs - 30 * 86_400_000
+          : 0;
+
+    const scoped = data.enquiries.filter((e) => {
+      if (!cutoffMs || !e.createdAtIso) return true;
+      return new Date(e.createdAtIso).getTime() >= cutoffMs;
+    });
+
+    const total = scoped.length;
+    const newCount = scoped.filter((e) => e.status === "New").length;
+    const followUpCount = scoped.filter((e) => e.status === "Follow-up" || e.status === "Contacted" || e.status === "Interested").length;
+    const convertedCount = scoped.filter((e) => e.status === "Converted").length;
+    const conversionRate = total > 0 ? Math.round((convertedCount / total) * 100) : 0;
+
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const dueToday = scoped.filter(
+      (e) => e.followUpDate === todayIso && e.status !== "Closed" && e.status !== "Converted"
+    );
+
+    const byServiceMap: Record<string, number> = {};
+    const bySourceMap: Record<string, number> = {};
+    const weekBuckets = [
+      { label: "Week 1", count: 0 },
+      { label: "Week 2", count: 0 },
+      { label: "Week 3", count: 0 },
+      { label: "Week 4", count: 0 },
+    ];
+
+    for (const e of scoped) {
+      const srv = e.interestedService || "General";
+      byServiceMap[srv] = (byServiceMap[srv] ?? 0) + 1;
+      const src = e.source || "Website";
+      bySourceMap[src] = (bySourceMap[src] ?? 0) + 1;
+
+      if (e.createdAtIso) {
+        const ageDays = Math.floor((nowMs - new Date(e.createdAtIso).getTime()) / 86_400_000);
+        if (ageDays <= 6) weekBuckets[3].count++;
+        else if (ageDays <= 13) weekBuckets[2].count++;
+        else if (ageDays <= 20) weekBuckets[1].count++;
+        else if (ageDays <= 29) weekBuckets[0].count++;
+      }
+    }
+
+    const maxWeek = Math.max(1, ...weekBuckets.map((w) => w.count));
+
+    return {
+      total,
+      newCount,
+      followUpCount,
+      convertedCount,
+      conversionRate,
+      dueToday,
+      byService: Object.entries(byServiceMap)
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count),
+      bySource: Object.entries(bySourceMap)
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count),
+      weekBuckets,
+      maxWeek,
+      recent: scoped.slice(0, 5),
+    };
+  }, [data, dateWindow, snapshotNowMs]);
 
   if (authLoading) {
     return (
       <div className="min-h-screen bg-[#F5F7FA] flex flex-col items-center justify-center">
         <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-[#0968D5] pb-spin" />
-        <p className="text-xs text-[#525B6C] mt-3">Checking admin session...</p>
+        <p className="text-sm text-[#525B6C] mt-3">Checking admin session...</p>
       </div>
     );
   }
@@ -195,7 +397,7 @@ export default function AdminDashboardPage() {
             <Lock className="w-5 h-5" />
           </div>
           <h1 className="text-xl font-medium text-[#111827]">Admin sign in required</h1>
-          <p className="text-xs text-[#4B5565] mt-2 mb-6">
+          <p className="text-sm text-[#4B5565] mt-2 mb-6">
             Sign in on the dedicated Admin Login page to access CHC operations and website management.
           </p>
           <Link
@@ -215,10 +417,10 @@ export default function AdminDashboardPage() {
         <div className="max-w-md w-full bg-white rounded-2xl border border-red-200 p-8 text-center">
           <ShieldAlert className="w-8 h-8 text-red-600 mx-auto mb-3" />
           <h1 className="text-lg font-medium text-[#111827]">Admin role required</h1>
-          <p className="text-xs text-[#4B5565] mt-2 mb-5">
+          <p className="text-sm text-[#4B5565] mt-2 mb-5">
             Only authorized Admin or Staff accounts can access this workspace.
           </p>
-          <Link href="/admin/login" className="px-4 py-2 rounded-lg bg-[#111827] text-white text-xs font-medium">
+          <Link href="/admin/login" className="px-4 py-2 rounded-lg bg-[#111827] text-white text-sm font-medium">
             Admin Sign In
           </Link>
         </div>
@@ -236,20 +438,21 @@ export default function AdminDashboardPage() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <div className="text-sm font-medium text-white truncate">CHC Admin</div>
-              <div className="text-[10px] font-mono text-[#A3A9B8]">{data.admin.staffRole}</div>
+              <div className="text-[11px] font-mono text-[#A3A9B8]">{data.admin.staffRole}</div>
             </div>
           )}
         </div>
         <button
+          type="button"
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
           aria-label="Toggle sidebar"
-          className="hidden lg:inline-flex p-1 rounded hover:bg-white/10 text-[#A3A9B8] cursor-pointer"
+          className="hidden lg:inline-flex p-1.5 rounded hover:bg-white/10 text-[#A3A9B8] cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0968D5]"
         >
           {sidebarCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto p-2.5 space-y-4">
+      <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto p-2.5 space-y-4">
         {SIDEBAR_GROUPS.map((grp) => {
           const items = grp.items.filter(
             (i) => !i.superOnly || data.admin.staffRole === "SUPER_ADMIN"
@@ -258,26 +461,25 @@ export default function AdminDashboardPage() {
           return (
             <div key={grp.group}>
               {!sidebarCollapsed && (
-                <div className="px-2.5 pb-1 text-[10px] uppercase tracking-wider font-mono text-[#6B7280]">
+                <div className="px-2.5 pb-1 text-[11px] uppercase tracking-wider font-mono text-[#8B93A7]">
                   {grp.group}
                 </div>
               )}
               <div className="space-y-0.5">
                 {items.map((item) => {
                   const Icon = item.icon;
-                  const active = tab === item.id;
+                  const isActive = tab === item.id;
                   return (
                     <button
+                      type="button"
                       key={item.id}
-                      onClick={() => {
-                        setTab(item.id);
-                        setMobileNavOpen(false);
-                      }}
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => selectTab(item.id)}
                       title={item.label}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? "bg-[#0968D5] text-white"
-                          : "text-[#A3A9B8] hover:bg-white/[0.06] hover:text-white"
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
+                        isActive
+                          ? "bg-[#0968D5] text-white shadow-sm"
+                          : "bg-transparent text-[#A3A9B8] hover:bg-white/[0.06] hover:text-white"
                       }`}
                     >
                       <Icon className="w-4 h-4 shrink-0" />
@@ -291,17 +493,18 @@ export default function AdminDashboardPage() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-white/[0.08] text-xs space-y-1.5">
+      <div className="p-3 border-t border-white/[0.08] text-[13px] space-y-1">
         <Link
           href="/"
-          className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-[#A3A9B8] hover:bg-white/[0.06] hover:text-white"
+          className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-[#A3A9B8] hover:bg-white/[0.06] hover:text-white"
         >
           <Globe className="w-4 h-4 shrink-0" />
           {!sidebarCollapsed && <span>View Public Site</span>}
         </Link>
         <button
+          type="button"
           onClick={handleLogout}
-          className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-red-400 hover:bg-red-500/10 cursor-pointer"
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-red-400 hover:bg-red-500/10 cursor-pointer"
         >
           <LogOut className="w-4 h-4 shrink-0" />
           {!sidebarCollapsed && <span>Logout</span>}
@@ -312,8 +515,7 @@ export default function AdminDashboardPage() {
 
   return (
     <div className={darkMode ? "dark" : ""}>
-      <div className="min-h-screen flex bg-[#F5F7FA] dark:bg-[#0B0D14] text-[#111827] dark:text-[#EEF0F5]">
-        {/* Desktop Sidebar */}
+      <div className="min-h-screen flex bg-[#F5F7FA] dark:bg-[#0B0D14] text-[#111827] dark:text-[#EEF0F5] text-sm">
         <aside
           className={`hidden lg:block shrink-0 bg-[#11141C] border-r border-white/[0.08] transition-all duration-200 ${
             sidebarCollapsed ? "w-16" : "w-60"
@@ -322,13 +524,14 @@ export default function AdminDashboardPage() {
           <div className="sticky top-0 h-screen">{sidebarContent}</div>
         </aside>
 
-        {/* Mobile Drawer */}
         {mobileNavOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div className="w-64 bg-[#11141C] h-full shadow-2xl relative">
               <button
+                type="button"
                 onClick={() => setMobileNavOpen(false)}
                 className="absolute top-3 right-3 p-1.5 text-white cursor-pointer"
+                aria-label="Close navigation"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -338,29 +541,35 @@ export default function AdminDashboardPage() {
           </div>
         )}
 
-        {/* Main Workspace */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Sticky Top Bar */}
           <header className="sticky top-0 z-30 h-14 bg-white/95 dark:bg-[#11141C]/95 backdrop-blur border-b border-slate-200 dark:border-white/10 px-4 sm:px-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
+                type="button"
                 onClick={() => setMobileNavOpen(true)}
                 className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
                 aria-label="Open menu"
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="text-xs flex items-center gap-1.5">
-                <span className="text-[#525B6C]">CHC Admin</span>
+              <nav aria-label="Breadcrumb" className="text-[13px] flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => selectTab("dashboard")}
+                  className="text-[#525B6C] hover:text-[#111827] dark:hover:text-white cursor-pointer"
+                >
+                  CHC Admin
+                </button>
                 <span className="text-[#9CA3AF]">/</span>
-                <span className="font-medium text-[#111827] dark:text-white">{activeTitle}</span>
-              </div>
+                <span className="font-medium text-[#111827] dark:text-white">{activeMeta.label}</span>
+              </nav>
             </div>
 
             <div className="flex items-center gap-2 text-xs">
               <button
+                type="button"
                 onClick={() => setMfaModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border cursor-pointer ${
                   data.admin.mfaEnabled
                     ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
                     : "border-amber-300 bg-amber-50 text-amber-800"
@@ -372,31 +581,33 @@ export default function AdminDashboardPage() {
                 </span>
               </button>
               <button
+                type="button"
                 onClick={() => setDarkMode(!darkMode)}
                 aria-label="Toggle dark mode"
-                className="p-2 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
               >
                 {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
               </button>
               <button
+                type="button"
                 onClick={fetchOverview}
                 disabled={syncing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "pb-spin" : ""}`} />
                 <span className="hidden sm:inline">Sync</span>
               </button>
-              <span className="hidden md:inline text-[#525B6C] pl-1">{data.admin.displayName}</span>
+              <span className="hidden md:inline text-[13px] text-[#525B6C] pl-1">{data.admin.displayName}</span>
             </div>
           </header>
 
-          {/* Mandatory MFA Prompt for Super Admin */}
           {data.admin.staffRole === "SUPER_ADMIN" && !data.admin.mfaEnabled && (
             <div className="mx-4 sm:mx-6 mt-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                <strong>Security Policy:</strong> Authenticator TOTP MFA is mandatory for Super Admin accounts. Enroll now to protect privileged controls.
+                <strong>Security Policy:</strong> Authenticator TOTP MFA is mandatory for Super Admin accounts.
               </span>
               <button
+                type="button"
                 onClick={() => setMfaModalOpen(true)}
                 className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-medium cursor-pointer"
               >
@@ -411,94 +622,183 @@ export default function AdminDashboardPage() {
             </div>
           )}
 
-          {/* Module Body */}
-          <main className="p-4 sm:p-6 flex-1 max-w-[1400px] w-full mx-auto">
-            {tab === "dashboard" && (
-              <div className="space-y-6">
-                {/* KPI Grid */}
-                <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-4 text-xs">
-                  {[
-                    { label: "Total Enquiries", value: data.metrics.totalEnquiries },
-                    { label: "New Enquiries", value: data.metrics.newEnquiries },
-                    { label: "Follow-ups", value: data.metrics.followUpEnquiries },
-                    { label: "Converted", value: data.metrics.convertedEnquiries },
-                    { label: "Closed", value: data.metrics.closedEnquiries },
-                    { label: "Customers", value: data.metrics.registeredCustomers },
-                    { label: "Published Services", value: data.metrics.activeServices },
-                    { label: "Active Products", value: data.metrics.activeProducts },
-                    { label: "Published Pages", value: data.metrics.publishedPages },
-                    { label: "Open Support", value: data.metrics.openTickets },
-                  ].map((kpi) => (
-                    <div
-                      key={kpi.label}
-                      className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-4"
+          <main className="p-4 sm:p-6 flex-1 max-w-[1400px] w-full mx-auto space-y-6">
+            {/* Consistent Module Heading */}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h1 className="text-2xl sm:text-[26px] font-medium tracking-[-0.02em] text-[#111827] dark:text-white">
+                  {activeMeta.label}
+                </h1>
+                <p className="text-[13px] text-[#525B6C] dark:text-[#A3A9B8] mt-0.5">
+                  {activeMeta.description}
+                </p>
+              </div>
+              {tab === "dashboard" && (
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#11141C] p-0.5 text-xs">
+                  {(
+                    [
+                      ["7d", "Last 7 days"],
+                      ["30d", "Last 30 days"],
+                      ["all", "All time"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <button
+                      type="button"
+                      key={val}
+                      onClick={() => setDateWindow(val)}
+                      className={`px-3 py-1.5 rounded-md font-medium cursor-pointer transition-colors ${
+                        dateWindow === val
+                          ? "bg-[#111827] text-white dark:bg-[#0968D5]"
+                          : "text-[#525B6C] hover:text-[#111827] dark:hover:text-white"
+                      }`}
                     >
-                      <div className="text-[#525B6C]">{kpi.label}</div>
-                      <div className="text-2xl font-medium mt-1 tabular-nums">{kpi.value}</div>
-                    </div>
+                      {label}
+                    </button>
                   ))}
                 </div>
+              )}
+            </div>
 
-                {/* Quick Actions + Recent Enquiries */}
-                <div className="grid lg:grid-cols-12 gap-6 text-xs">
-                  <div className="lg:col-span-7 bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-medium">Recent Enquiries</h2>
-                      <button onClick={() => setTab("enquiries")} className="text-[#0968D5] font-medium cursor-pointer">
-                        View all →
-                      </button>
+            {tab === "dashboard" && dashboardStats && (
+              <div className="space-y-6">
+                {/* Primary Business Metrics (4 prioritized cards) */}
+                <section aria-label="Primary business metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                    <div className="text-[13px] text-[#525B6C]">Total Enquiries</div>
+                    <div className="text-3xl font-medium mt-1 tabular-nums">{dashboardStats.total}</div>
+                    <div className="text-xs text-[#525B6C] mt-1">All submitted callbacks</div>
+                  </div>
+                  <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                    <div className="text-[13px] text-[#525B6C]">New Enquiries</div>
+                    <div className="text-3xl font-medium mt-1 tabular-nums text-[#0968D5]">{dashboardStats.newCount}</div>
+                    <div className="text-xs text-[#525B6C] mt-1">Awaiting initial contact</div>
+                  </div>
+                  <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                    <div className="text-[13px] text-[#525B6C]">Pending Follow-ups</div>
+                    <div className="text-3xl font-medium mt-1 tabular-nums text-amber-600">{dashboardStats.followUpCount}</div>
+                    <div className="text-xs text-[#525B6C] mt-1">
+                      {dashboardStats.dueToday.length} scheduled for today
                     </div>
-                    {data.recentEnquiries.length === 0 ? (
-                      <p className="text-[#525B6C] py-4">No enquiries submitted yet.</p>
+                  </div>
+                  <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                    <div className="text-[13px] text-[#525B6C]">Converted Enquiries</div>
+                    <div className="text-3xl font-medium mt-1 tabular-nums text-[#15803D]">{dashboardStats.convertedCount}</div>
+                    <div className="text-xs text-[#525B6C] mt-1">
+                      {dashboardStats.conversionRate}% conversion rate
+                    </div>
+                  </div>
+                </section>
+
+                {/* Enquiry Performance + Breakdown */}
+                <div className="grid lg:grid-cols-12 gap-5 items-start">
+                  <div className="lg:col-span-7 bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-medium">Weekly Enquiry Activity</h2>
+                      <span className="text-xs text-[#525B6C]">Last 4 weeks</span>
+                    </div>
+                    {dashboardStats.total === 0 ? (
+                      <p className="text-xs text-[#525B6C] py-6 text-center">
+                        No enquiry activity recorded in this period yet.
+                      </p>
                     ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-white/5">
-                        {data.recentEnquiries.map((e) => (
-                          <div key={e.id} className="py-2.5 flex items-center justify-between gap-2">
-                            <div>
-                              <span className="font-medium">{e.fullName}</span> ·{" "}
-                              <span className="text-[#525B6C]">{e.interestedService}</span>
-                              <div className="text-[11px] text-[#525B6C]">{e.city} · {e.createdAt}</div>
+                      <div className="grid grid-cols-4 gap-3 items-end h-28 pt-2">
+                        {dashboardStats.weekBuckets.map((wk) => {
+                          const pct = Math.max(8, Math.round((wk.count / dashboardStats.maxWeek) * 100));
+                          return (
+                            <div key={wk.label} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                              <span className="text-xs font-mono text-[#525B6C]">{wk.count}</span>
+                              <div className="w-full max-w-[44px] rounded-t-md bg-[#0968D5]/85" style={{ height: `${pct}%` }} />
+                              <span className="text-[11px] text-[#525B6C]">{wk.label}</span>
                             </div>
-                            <span className="px-2 py-0.5 rounded-full bg-[#EFF6FF] text-[#0968D5] font-medium">
-                              {e.status}
-                            </span>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
-                  </div>
 
-                  <div className="lg:col-span-5 space-y-6">
-                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-3">
-                      <h2 className="text-sm font-medium">Website Quick Actions</h2>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <button onClick={() => setTab("homepage")} className="p-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Edit Homepage
-                        </button>
-                        <button onClick={() => setTab("services")} className="p-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Publish Service
-                        </button>
-                        <button onClick={() => setTab("banners")} className="p-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Upload Banner
-                        </button>
-                        <button onClick={() => setTab("blogs")} className="p-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Write Blog
+                    <div className="pt-3 border-t border-slate-100 dark:border-white/10">
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-sm font-medium">Recent Enquiries</h3>
+                        <button onClick={() => selectTab("enquiries")} className="text-xs text-[#0968D5] font-medium cursor-pointer">
+                          View all →
                         </button>
                       </div>
-                    </div>
-
-                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2">
-                      <h2 className="text-sm font-medium">Enquiries by Service</h2>
-                      {data.analytics.enquiriesByService.length === 0 ? (
-                        <p className="text-[#525B6C]">No breakdown data yet.</p>
+                      {dashboardStats.recent.length === 0 ? (
+                        <p className="text-xs text-[#525B6C]">No enquiries yet.</p>
                       ) : (
-                        data.analytics.enquiriesByService.map((row) => (
-                          <div key={row.label} className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5 last:border-0">
+                        <div className="divide-y divide-slate-100 dark:divide-white/5 text-[13px]">
+                          {dashboardStats.recent.map((e) => (
+                            <div key={e.id} className="py-2 flex items-center justify-between gap-2">
+                              <div>
+                                <span className="font-medium">{e.fullName}</span> ·{" "}
+                                <span className="text-[#525B6C]">{e.interestedService}</span>
+                              </div>
+                              <span className="px-2.5 py-0.5 rounded-full bg-[#EFF6FF] text-[#0968D5] text-xs font-medium">
+                                {e.status}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="lg:col-span-5 space-y-5">
+                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2.5">
+                      <h2 className="text-base font-medium">Enquiries by Service</h2>
+                      {dashboardStats.byService.length === 0 ? (
+                        <p className="text-xs text-[#525B6C]">No service breakdown yet.</p>
+                      ) : (
+                        dashboardStats.byService.slice(0, 5).map((row) => (
+                          <div key={row.label} className="flex justify-between text-[13px] py-1 border-b border-slate-100 dark:border-white/5 last:border-0">
                             <span>{row.label}</span>
                             <span className="font-mono font-medium">{row.count}</span>
                           </div>
                         ))
                       )}
+                    </div>
+
+                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2.5">
+                      <h2 className="text-base font-medium">Website Overview &amp; Quick Actions</h2>
+                      <div className="grid grid-cols-3 gap-2 text-center text-xs py-1">
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.metrics.activeServices}</div>
+                          <div className="text-[#525B6C]">Services</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.metrics.activeProducts}</div>
+                          <div className="text-[#525B6C]">Products</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.metrics.publishedPages}</div>
+                          <div className="text-[#525B6C]">Pages</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.metrics.publishedBlogs}</div>
+                          <div className="text-[#525B6C]">Blogs</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.banners.filter((b) => b.active).length}</div>
+                          <div className="text-[#525B6C]">Banners</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                          <div className="text-lg font-medium">{data.metrics.openTickets}</div>
+                          <div className="text-[#525B6C]">Support</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
+                        <button onClick={() => selectTab("enquiries")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                          Manage Enquiries
+                        </button>
+                        <button onClick={() => selectTab("homepage")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                          Edit Homepage
+                        </button>
+                        <button onClick={() => selectTab("banners")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                          Upload Banner
+                        </button>
+                        <button onClick={() => selectTab("blogs")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                          Write Article
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -84,6 +84,7 @@ export interface EnquiryRecord {
   internalNotes: string;
   assignedStaff: string;
   createdAt: string;
+  createdAtIso?: string;
   updatedAt: string;
 }
 

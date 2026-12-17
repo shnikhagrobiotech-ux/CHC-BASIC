@@ -11,7 +11,7 @@ export default function AdvancedEmiEstimator({
   heading = "Instant EMI estimator",
   subheading = "Repayment modeling",
 }: {
-  onCheckEligibility: () => void;
+  onCheckEligibility?: () => void;
   heading?: string;
   subheading?: string;
 }) {
@@ -249,14 +249,24 @@ export default function AdvancedEmiEstimator({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onCheckEligibility}
-                className="mt-6 w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-sm font-medium transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
-              >
-                <span>Open dashboard &amp; offers</span>
-                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
-              </button>
+              {onCheckEligibility ? (
+                <button
+                  type="button"
+                  onClick={onCheckEligibility}
+                  className="mt-6 w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-sm font-medium transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
+                >
+                  <span>Get Financial Assistance</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+                </button>
+              ) : (
+                <Link
+                  href="/enquiry"
+                  className="mt-6 w-full h-11 inline-flex items-center justify-center gap-2 px-5 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-sm font-medium transition-[background-color,transform] duration-150 active:scale-[0.985]"
+                >
+                  <span>Get Financial Assistance</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+                </Link>
+              )}
             </div>
           </div>
         </div>

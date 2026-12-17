@@ -30,7 +30,7 @@ const STORY_STAGES: StoryStage[] = [
     subtitle: "Multi-bureau overview",
     description:
       "Review credit score standing across CIBIL, Experian, Equifax, and CRIF Highmark in one unified dashboard",
-    highlights: ["Soft-enquiry score view", "Four bureau tabs in MyAccount"],
+    highlights: ["Factor breakdown guide", "Human advisory consultation"],
   },
   {
     step: "02",
@@ -114,7 +114,7 @@ function StageVisual({ activeIdx }: { activeIdx: number }) {
                     <p className="text-2xl font-medium tabular-nums">782 / 900</p>
                   </div>
                 </div>
-                <span className="text-xs font-mono text-[#4CC38A]">Soft pull</span>
+                <span className="text-xs font-mono text-[#4CC38A]">Guided</span>
               </div>
               <div className="grid grid-cols-4 gap-2 text-center text-xs">
                 {[

@@ -1,10 +1,19 @@
 import type { MetadataRoute } from "next";
+import { ensureDatabaseReady } from "@/lib/db-store";
 import { getSiteUrl } from "@/lib/env";
+import { prisma } from "@/lib/prisma";
 import { getPublicSitePayload } from "@/lib/public-site";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = getSiteUrl();
-  const { services, pages, homepage } = await getPublicSitePayload(false);
+  await ensureDatabaseReady();
+  const [{ services, pages, homepage }, publishedBlogs] = await Promise.all([
+    getPublicSitePayload(false),
+    prisma.blogPost.findMany({
+      where: { status: "published", noIndex: false },
+      select: { slug: true, updatedAt: true },
+    }),
+  ]);
   const now = new Date();
 
   const entries: MetadataRoute.Sitemap = [];
@@ -13,6 +22,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     entries.push({ url: `${baseUrl}/`, lastModified: now, changeFrequency: "daily", priority: 1 });
   }
   entries.push(
+    { url: `${baseUrl}/blog`, lastModified: now, changeFrequency: "daily", priority: 0.85 },
     { url: `${baseUrl}/calculators`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: `${baseUrl}/enquiry`, lastModified: now, changeFrequency: "weekly", priority: 0.8 }
   );
@@ -40,6 +50,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.6,
       });
     }
+  }
+
+  for (const post of publishedBlogs) {
+    entries.push({
+      url: `${baseUrl}/blog/${post.slug}`,
+      lastModified: post.updatedAt,
+      changeFrequency: "weekly",
+      priority: 0.75,
+    });
   }
 
   return entries;

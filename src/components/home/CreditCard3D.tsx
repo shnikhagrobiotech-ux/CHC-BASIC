@@ -118,7 +118,7 @@ export default function CreditCard3D({
                 strokeWidth="1"
               />
             </svg>
-            <span className="text-xs text-[#A3A9B8]">Soft pull · Zero score impact</span>
+            <span className="text-xs text-[#A3A9B8]">Illustrative card terms</span>
           </div>
 
           <div className="flex items-end justify-between">

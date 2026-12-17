@@ -56,7 +56,7 @@ export function createSeedServices(): FinancialService[] {
         "Credit Help Center helps borrowers compare transparent personal loan interest bands, repayment tenures from 12 to 60 months, and estimated monthly obligations using our reducing-balance EMI calculator. Submit a basic enquiry to connect with our advisory desk.",
       benefits: [
         "Side-by-side tenure and APR comparison",
-        "Zero impact soft-enquiry guidance before application",
+        "Clear documentation and fee guidance before you apply",
         "Clear processing fee and prepayment checklists",
       ],
       eligibilityInfo:
@@ -134,42 +134,42 @@ export function createSeedServices(): FinancialService[] {
     },
     {
       id: "srv_credit_score",
-      name: "Credit Score Check",
+      name: "Credit Score Assistance",
       category: "Credit Score",
       slug: "credit-score",
       icon: "gauge",
       featuredImage: "/credit-help-center-logo.jpg",
       shortDescription:
-        "Explore multi-bureau credit score bands across CIBIL, Experian, Equifax, and CRIF Highmark in demo view.",
+        "Understand what influences your credit score and get personalized guidance from our advisory team.",
       detailedDescription:
-        "Understand how payment history, card utilization, credit age, and recent enquiries shape your multi-bureau credit standing before applying for loans or credit cards.",
+        "Credit Help Center helps you understand how payment history, credit utilization, account age, and credit mix influence your credit profile before you apply for a loan or credit card.",
       benefits: [
         "Educational breakdown of key credit score factors",
-        "Multi-bureau demo preview across CIBIL, Experian, Equifax & Highmark",
-        "Advisory support for general score hygiene questions",
+        "One-on-one consultation to plan credit hygiene before borrowing",
+        "Clear guidance without automated credit checks or misleading guarantees",
       ],
       eligibilityInfo:
-        "Open to all Indian residents looking to understand credit bureau scoring fundamentals.",
-      requiredDocuments: ["No documents needed for public educational resources or enquiries."],
+        "Open to individuals seeking practical, human-assisted guidance on understanding credit scoring fundamentals.",
+      requiredDocuments: ["No documents needed for initial consultation enquiries."],
       faqs: [
         {
-          q: "Why do my scores differ slightly across bureaus?",
-          a: "Each bureau receives lender updates at slightly different reporting cycles and applies its own scoring weights.",
+          q: "Does requesting Credit Score Assistance trigger a credit inquiry?",
+          a: "No. Submitting a consultation enquiry connects you with an advisor without triggering any credit bureau pull.",
         },
       ],
-      ctaLabel: "Open Score Demo / Enquire",
-      ctaDestination: "/enquiry?service=Credit%20Score",
+      ctaLabel: "Request Score Assistance",
+      ctaDestination: "/enquiry?service=Credit%20Score%20Assistance",
       displayOrder: 3,
       active: true,
       seo: {
-        metaTitle: "Credit Score Overview & Bureau Factors | Credit Help Center",
+        metaTitle: "Credit Score Assistance & Guidance | Credit Help Center",
         metaDescription:
-          "Learn how multi-bureau credit scores work and explore our Credit Score demo dashboard.",
+          "Understand credit score factors and connect with Credit Help Center for personalized consultation.",
         canonicalUrl: "/services/credit-score",
         ogImage: "/credit-help-center-logo.jpg",
         noIndex: false,
       },
-      updatedAt: "16 Dec 2026",
+      updatedAt: "17 Dec 2026",
     },
     {
       id: "srv_credit_improvement",
@@ -298,6 +298,88 @@ export function createSeedServices(): FinancialService[] {
       },
       updatedAt: "16 Dec 2026",
     },
+    {
+      id: "srv_lap",
+      name: "Loan Against Property",
+      category: "Loans",
+      slug: "loan-against-property",
+      icon: "home",
+      featuredImage: "/credit-help-center-logo.jpg",
+      shortDescription:
+        "Compare secured Loan Against Property options for business expansion or personal liquidity needs.",
+      detailedDescription:
+        "Evaluate secured mortgage-backed financing options against residential or commercial property with transparent EMI modeling and human advisory support.",
+      benefits: [
+        "Longer repayment tenures with lower monthly EMI obligations",
+        "Clear documentation and valuation checklists",
+        "Personalized callback consultation",
+      ],
+      eligibilityInfo:
+        "Available to salaried and self-employed property owners subject to formal lender property and income appraisal.",
+      requiredDocuments: [
+        "Standard KYC identity and address proof",
+        "Income & financial statements (at formal lender stage only)",
+        "Property ownership and title documents",
+      ],
+      faqs: [
+        {
+          q: "What properties are typically eligible?",
+          a: "Self-occupied or rented residential and commercial properties with clear title, subject to lender policy.",
+        },
+      ],
+      ctaLabel: "Enquire About LAP",
+      ctaDestination: "/enquiry?service=Loan%20Against%20Property",
+      displayOrder: 7,
+      active: true,
+      seo: {
+        metaTitle: "Loan Against Property Assistance | Credit Help Center",
+        metaDescription:
+          "Compare Loan Against Property terms, estimate EMIs, and request a consultation.",
+        canonicalUrl: "/services/loan-against-property",
+        ogImage: "/credit-help-center-logo.jpg",
+        noIndex: false,
+      },
+      updatedAt: "17 Dec 2026",
+    },
+    {
+      id: "srv_credit_report",
+      name: "Credit Report Assistance",
+      category: "Credit Improvement",
+      slug: "credit-report-assistance",
+      icon: "shield-check",
+      featuredImage: "/credit-help-center-logo.jpg",
+      shortDescription:
+        "Human-assisted walkthrough of your credit report sections, account statuses, and dispute documentation.",
+      detailedDescription:
+        "Our team helps you read your credit report line by line, understand account status codes, and prepare accurate supporting records when raising corrections with lenders.",
+      benefits: [
+        "Plain-language explanation of tradeline statuses and remarks",
+        "Checklist of lender closure documents and NOCs",
+        "Transparent consultation without automated credit repair claims",
+      ],
+      eligibilityInfo:
+        "Available to anyone looking for structured guidance on understanding or reconciling their credit report.",
+      requiredDocuments: ["No documents required for initial consultation enquiries."],
+      faqs: [
+        {
+          q: "Can accurate negative history be removed?",
+          a: "No. Only verified reporting inaccuracies can be corrected by the reporting lender or credit bureau.",
+        },
+      ],
+      ctaLabel: "Request Report Assistance",
+      ctaDestination: "/enquiry?service=Credit%20Report%20Assistance",
+      displayOrder: 8,
+      active: true,
+      seo: {
+        metaTitle: "Credit Report Assistance | Credit Help Center",
+        metaDescription:
+          "Get human-assisted help understanding your credit report and preparing accurate correction checklists.",
+        canonicalUrl: "/services/credit-report-assistance",
+        ogImage: "/credit-help-center-logo.jpg",
+        noIndex: false,
+      },
+      updatedAt: "17 Dec 2026",
+    },
   ];
 }
 
@@ -391,14 +473,14 @@ export function createSeedBanners(): BannerItem[] {
     {
       id: "ban_multi_bureau",
       eyebrow: "Four-bureau overview",
-      title: "Understand your credit standing across four bureaus",
+      title: "Understand your credit profile with human guidance",
       description:
         "Explore sample credit score trends, utilization benchmarks, and clear repayment metrics before submitting any formal application.",
       desktopImage: "/credit-help-center-logo.jpg",
       mobileImage: "/credit-help-center-logo.jpg",
       ctaLabel: "Explore Credit Score Guide",
       destinationUrl: "/services/credit-score",
-      highlights: ["Soft-enquiry guidance", "Clear factor breakdown"],
+      highlights: ["Advisor consultation", "Clear factor breakdown"],
       displayOrder: 1,
       active: true,
       updatedAt: "16 Dec 2026",
@@ -579,7 +661,7 @@ export function createSeedNavigation(): NavigationConfig {
         visible: true,
         order: 1,
         items: [
-          { label: "Credit Score Overview", href: "/services/credit-score", tag: "Soft Pull", visible: true },
+          { label: "Credit Score Assistance", href: "/services/credit-score", tag: "Guidance", visible: true },
           { label: "Credit Improvement Services", href: "/services/credit-improvement", visible: true },
           { label: "Open Customer Demo Dashboard", href: "/myaccount/dashboard", visible: true },
         ],
@@ -594,6 +676,7 @@ export function createSeedNavigation(): NavigationConfig {
           { label: "Personal Loans", href: "/services/personal-loan", visible: true },
           { label: "Home Loans", href: "/services/home-loan", visible: true },
           { label: "Business Loans", href: "/services/business-loan", visible: true },
+          { label: "Loan Against Property", href: "/services/loan-against-property", visible: true },
           { label: "Request Loan Enquiry", href: "/enquiry", visible: true },
         ],
       },
@@ -629,6 +712,7 @@ export function createSeedNavigation(): NavigationConfig {
         items: [
           { label: "About Us", href: "/about", visible: true },
           { label: "Contact Us", href: "/contact", visible: true },
+          { label: "Financial Guides & Blog", href: "/blog", visible: true },
           { label: "Submit Enquiry", href: "/enquiry", tag: "Callback", visible: true },
         ],
       },
@@ -649,10 +733,10 @@ export function createSeedNavigation(): NavigationConfig {
         id: "fc_tools",
         title: "Tools & Guides",
         links: [
-          { label: "Credit Score Overview", href: "/services/credit-score", visible: true },
+          { label: "Credit Score Assistance", href: "/services/credit-score", visible: true },
+          { label: "Credit Report Assistance", href: "/services/credit-report-assistance", visible: true },
+          { label: "Financial Blog", href: "/blog", visible: true },
           { label: "Loan EMI Calculator", href: "/calculators?tab=emi", visible: true },
-          { label: "SIP Calculator", href: "/calculators?tab=sip", visible: true },
-          { label: "FD Returns Calculator", href: "/calculators?tab=fd", visible: true },
           { label: "Callback Enquiry Form", href: "/enquiry", visible: true },
         ],
       },
@@ -716,28 +800,28 @@ export function createSeedSettings(): GeneralSettings {
 
 export function createSeedHomepageContent(): HomepageContent {
   return {
-    heroEyebrow: "Four bureaus · Soft enquiry (0 impact) · Enquiry & directory portal",
-    heroTitle: "Your money, credit, and loan terms in one clear ledger",
+    heroEyebrow: "Financial guidance · Loan comparison · Credit assistance",
+    heroTitle: "Make informed financial decisions with Credit Help Center.",
     heroDescription:
-      "Compare personal loans, business loans, home loans, and credit card options, explore illustrative credit score factors, and submit a callback enquiry with clear EMI numbers.",
-    heroPrimaryCtaLabel: "Request callback enquiry",
+      "Explore loan options, understand your credit profile, calculate EMIs and connect with our team for personalized financial assistance.",
+    heroPrimaryCtaLabel: "Get Financial Assistance",
     heroPrimaryCtaHref: "/enquiry",
-    heroSecondaryCtaLabel: "Explore services",
+    heroSecondaryCtaLabel: "Explore Services",
     heroSecondaryCtaHref: "#marketplace",
     heroArtworkImage: "",
     servicesHeading: "Financial services & enquiry directory",
     servicesSubheading:
       "Select any financial service to review eligibility checklists, required documents, FAQs, and submit a callback enquiry.",
-    featuredProductsHeading: "Featured illustrative product listings",
-    creditServiceHeading: "Discover, understand, compare, apply, and manage",
+    featuredProductsHeading: "Featured informational product listings",
+    creditServiceHeading: "Discover, understand, compare, and connect",
     creditServiceSubheading:
-      "Follow a clear five-step ledger built to keep your credit profile, comparison terms, enquiries, and support organized.",
+      "Follow a clear workflow built to help you compare loan terms, calculate EMIs, and request human-assisted financial guidance.",
     calculatorHeading: "Instant EMI estimator",
     calculatorSubheading: "Model principal, interest rate, and tenure clearly before submitting an enquiry.",
-    partnerHeading: "Lender disclosures & partner transparency",
+    partnerHeading: "Lender disclosures & transparency",
     partnerNote:
-      "Credit Help Center publishes verified terms and clearly labels illustrative demo figures before you engage with any authorized lender.",
-    trustHeading: "Built around clear rules and demo disclosures",
+      "Credit Help Center publishes verified informational terms and clearly distinguishes illustrative calculations from formal lender offers.",
+    trustHeading: "Built around clarity and privacy-first enquiries",
     trustPillars: [
       {
         eyebrow: "Privacy-first enquiry",
@@ -758,7 +842,7 @@ export function createSeedHomepageContent(): HomepageContent {
     faqs: [
       {
         q: "Does submitting an enquiry here affect my credit score?",
-        a: "No. Submitting a callback enquiry on Credit Help Center does not trigger a hard credit bureau pull.",
+        a: "No. Submitting a callback enquiry on Credit Help Center connects you with an advisor and does not trigger a credit bureau inquiry.",
       },
       {
         q: "Do I need to enter PAN or bank statements on the enquiry form?",
@@ -769,18 +853,18 @@ export function createSeedHomepageContent(): HomepageContent {
         a: "The calculator uses the standard reducing-balance EMI formula with monthly payments. Final lender terms depend on formal verification.",
       },
       {
-        q: "How does Credit Improvement assistance work?",
-        a: "Our team shares structured dispute checklists—such as tracking lender NOCs or duplicate enquiry disputes—without making misleading instant score-boost promises.",
+        q: "How does Credit Improvement consultation work?",
+        a: "Our team shares structured dispute checklists—such as tracking lender NOCs or verifying account status updates—without making misleading instant score-boost promises.",
       },
     ],
     ctaBandEyebrow: "Credit Help Center support",
     ctaBandTitle: "Request a tailored callback with clear numbers",
     ctaBandDescription:
-      "Speak with an advisor about personal loans, home loans, credit cards, or credit report dispute checklists—or explore our MyAccount demo dashboard.",
-    ctaBandPrimaryLabel: "Submit general enquiry",
+      "Speak with an advisor about personal loans, home loans, business loans, credit cards, or credit improvement consultation.",
+    ctaBandPrimaryLabel: "Get Financial Assistance",
     ctaBandPrimaryHref: "/enquiry",
     footerSummary:
-      "Credit Help Center lets borrowers compare loans, credit cards, and credit improvement guidance clearly.",
+      "Credit Help Center helps borrowers explore loans, credit cards, and human-assisted credit guidance clearly.",
     sectionOrder: [
       "hero",
       "services",

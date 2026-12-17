@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ArrowRight, CheckCircle2, ShieldCheck } from "lucide-react";
+import { trackChcEvent } from "@/lib/analytics";
 
 const DEFAULT_SERVICES = [
   "Personal Loan",
@@ -73,6 +74,7 @@ export default function EnquiryForm({
         return;
       }
       setSubmittedRef(data.response.enquiry.referenceNo);
+      trackChcEvent("enquiry_submitted", { service: interestedService, source });
       setFullName("");
       setMobileNo("");
       setEmail("");
@@ -224,7 +226,7 @@ export default function EnquiryForm({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 text-xs text-[#525B6C]">
           <ShieldCheck className="w-4 h-4 text-[#15803D]" strokeWidth={1.5} />
-          <span>Zero score impact</span>
+          <span>No sensitive documents required</span>
         </span>
         <button
           type="submit"

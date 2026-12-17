@@ -476,7 +476,7 @@ export default function AdminDashboardPage() {
                       aria-current={isActive ? "page" : undefined}
                       onClick={() => selectTab(item.id)}
                       title={item.label}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-white ${
                         isActive
                           ? "bg-[#0968D5] text-white shadow-sm"
                           : "bg-transparent text-[#A3A9B8] hover:bg-white/[0.06] hover:text-white"

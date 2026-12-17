@@ -21,6 +21,7 @@ import {
   verifyOtpHmac,
   verifyTotpCode,
 } from "@/lib/crypto-mfa";
+import { sanitizeAnalyticsParams } from "@/lib/analytics";
 import { clearTestEmailOutbox, getTestEmailOutbox, sendOtpEmail } from "@/lib/email";
 import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { validateEnv } from "@/lib/env";
@@ -236,5 +237,18 @@ describe("Prisma SQLite Schema & Phase 1.1 Security Integrity", () => {
     expect(outbox[0].otp).toBe("135790");
     clearTestEmailOutbox();
     process.env.RESEND_API_KEY = prevKey;
+  });
+
+  it("strips PII fields from analytics event payloads", () => {
+    const clean = sanitizeAnalyticsParams({
+      service: "Personal Loans",
+      source: "/enquiry",
+      fullName: "Rohan Mehta",
+      email: "rohan@example.in",
+      mobileNo: "9811223344",
+      message: "Secret text",
+      panCard: "AAAAA0000A",
+    });
+    expect(clean).toEqual({ service: "Personal Loans", source: "/enquiry" });
   });
 });

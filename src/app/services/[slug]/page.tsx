@@ -3,11 +3,12 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CheckCircle2, FileText } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileText, MessageCircle, PhoneCall } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import EnquiryForm from "@/components/EnquiryForm";
 import CustomerSupportWidget from "@/components/CustomerSupportWidget";
+import AdvancedEmiEstimator from "@/components/home/AdvancedEmiEstimator";
 import { getPublicSitePayload } from "@/lib/public-site";
 
 export async function generateMetadata({
@@ -55,13 +56,22 @@ async function DynamicServiceContent({
       <Navbar navigationProp={navigation} settingsProp={settings} />
 
       <main className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 py-10 flex-1 space-y-10">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#525B6C] hover:text-[#111827]"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span>Back to Credit Help Center</span>
-        </Link>
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#525B6C]">
+          <div className="flex items-center gap-2">
+            <Link href="/" className="hover:text-[#111827]">Home</Link>
+            <span>/</span>
+            <Link href="/#marketplace" className="hover:text-[#111827]">Services</Link>
+            <span>/</span>
+            <span className="text-[#111827] font-medium">{service.name}</span>
+          </div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 font-medium hover:text-[#111827]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>Back to homepage</span>
+          </Link>
+        </nav>
 
         {/* Service Hero */}
         <section className="bg-white rounded-2xl border border-slate-900/[0.08] p-6 sm:p-10 grid lg:grid-cols-12 gap-8 items-start">
@@ -124,8 +134,62 @@ async function DynamicServiceContent({
               source={`${service.name} Service Page`}
               compact
             />
+
+            <div className="grid grid-cols-2 gap-2.5 pt-4 mt-4 border-t border-slate-900/[0.08] text-xs">
+              <a
+                href={`tel:${settings.contactNumber.replace(/\s+/g, "")}`}
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-900/[0.12] bg-white text-[#111827] font-medium hover:bg-slate-50"
+              >
+                <PhoneCall className="w-3.5 h-3.5 text-[#0968D5]" />
+                <span>Call Advisor</span>
+              </a>
+              <a
+                href={`https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[#15803D]/30 bg-[#ECFDF5] text-[#15803D] font-medium hover:bg-[#D1FAE5]"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
           </div>
         </section>
+
+        {/* How It Works */}
+        <section className="bg-white rounded-2xl border border-slate-900/[0.08] p-6 sm:p-8 space-y-4">
+          <h2 className="text-xl font-medium text-[#111827]">How our consultation works</h2>
+          <div className="grid sm:grid-cols-3 gap-4 text-xs">
+            <div className="p-4 rounded-xl bg-[#F5F7FA] border border-slate-900/[0.06] space-y-1">
+              <span className="font-mono text-[#0968D5]">Step 01</span>
+              <h3 className="text-sm font-medium text-[#111827]">Review terms &amp; checklist</h3>
+              <p className="text-[#4B5565] leading-relaxed">
+                Explore indicative eligibility criteria, fee structures, and typical documents needed.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-[#F5F7FA] border border-slate-900/[0.06] space-y-1">
+              <span className="font-mono text-[#0968D5]">Step 02</span>
+              <h3 className="text-sm font-medium text-[#111827]">Submit basic enquiry</h3>
+              <p className="text-[#4B5565] leading-relaxed">
+                Share only your contact details and city—no PAN, Aadhaar, or bank statements upfront.
+              </p>
+            </div>
+            <div className="p-4 rounded-xl bg-[#F5F7FA] border border-slate-900/[0.06] space-y-1">
+              <span className="font-mono text-[#0968D5]">Step 03</span>
+              <h3 className="text-sm font-medium text-[#111827]">Human advisor callback</h3>
+              <p className="text-[#4B5565] leading-relaxed">
+                An advisor contacts you during business hours ({settings.businessHours}) to guide your next steps.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {service.category === "Loans" && (
+          <section className="space-y-3">
+            <h2 className="text-xl font-medium text-[#111827]">Estimate your monthly EMI</h2>
+            <AdvancedEmiEstimator />
+          </section>
+        )}
 
         {/* Related Informational Product Listings */}
         {relatedProducts.length > 0 && (
@@ -174,6 +238,28 @@ async function DynamicServiceContent({
             </div>
           </section>
         )}
+        {/* Related Services & Disclosure */}
+        <section className="space-y-4">
+          <h2 className="text-lg font-medium text-[#111827]">Explore related services</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {services
+              .filter((other) => other.id !== service.id)
+              .slice(0, 4)
+              .map((other) => (
+                <Link
+                  key={other.id}
+                  href={`/services/${other.slug}`}
+                  className="bg-white rounded-xl border border-slate-900/[0.08] p-4 hover:border-[#0968D5]/40 transition-colors"
+                >
+                  <span className="text-[11px] font-mono text-[#0968D5]">{other.category}</span>
+                  <div className="text-sm font-medium text-[#111827] mt-0.5">{other.name}</div>
+                </Link>
+              ))}
+          </div>
+          <p className="text-xs text-[#525B6C]">
+            Disclosure: Information on this page is for educational and comparison purposes. Credit Help Center does not issue automated loan approvals or promise guaranteed credit score changes.
+          </p>
+        </section>
       </main>
 
       <Footer navigationProp={navigation} settingsProp={settings} />

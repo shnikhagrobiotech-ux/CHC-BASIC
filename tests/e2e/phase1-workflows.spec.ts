@@ -317,5 +317,67 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     const robotsRes = await request.get("/robots.txt");
     expect(robotsRes.status()).toBe(200);
     expect(await robotsRes.text()).toContain("Disallow: /admin");
+
+    // Create a DRAFT blog post and verify it is NOT publicly accessible (returns 404)
+    const draftBlogRes = await page.request.post("/api/admin/blogs", {
+      data: {
+        title: "Unpublished Draft Guide",
+        category: "Personal Finance",
+        excerpt: "Draft only",
+        contentHtml: "<p>Should remain private.</p>",
+        status: "draft",
+      },
+    });
+    expect(draftBlogRes.status()).toBe(200);
+    const draftBlogJson = await draftBlogRes.json();
+    await page.goto(`/blog/${draftBlogJson.response.blog.slug}`);
+    await expect(page.getByText("Should remain private.")).toHaveCount(0);
+    await expect(page.getByText(/404/i)).toBeVisible();
+
+    // Verify published blog appears on /blog and /blog/[slug], and sitemap excludes drafts
+    await page.goto("/blog");
+    await expect(page.getByText("Understanding Credit Utilization")).toBeVisible();
+    await expect(page.getByText("Unpublished Draft Guide")).toHaveCount(0);
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_blog_index_1440.png",
+    });
+
+    await page.goto("/blog/understanding-credit-utilization");
+    await expect(page.locator("h1")).toContainText("Understanding Credit Utilization");
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_blog_article_1440.png",
+    });
+
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain("/blog/understanding-credit-utilization");
+    expect(sitemapXml).not.toContain("unpublished-draft-guide");
+
+    // Capture public homepage (1440px & 390px) and service page (1440px)
+    await page.goto("/");
+    await expect(page.locator("h1").first()).toContainText("Make informed financial decisions with Credit Help Center.");
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_public_home_1440.png",
+    });
+
+    await page.goto("/services/personal-loan");
+    await expect(page.getByText("How our consultation works")).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_service_personal_loan_1440.png",
+    });
+
+    // Responsive overflow check at 390px & 360px
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow).toBe(false);
+    }
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_public_home_mobile_360.png",
+    });
   });
 });

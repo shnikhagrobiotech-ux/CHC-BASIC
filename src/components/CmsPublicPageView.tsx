@@ -1,7 +1,8 @@
 import React, { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import { ArrowLeft, Mail, MapPin, PhoneCall } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -15,6 +16,21 @@ async function DynamicCmsPageInner({ slug }: { slug: string }) {
   const { pages, services, navigation, settings } = await getPublicSitePayload(false);
   const page = pages.find((p) => p.slug === slug);
   if (!page) {
+    const allPublished = await prisma.page.findMany({
+      where: { status: "published" },
+      select: { slug: true, previousSlugsJson: true },
+    });
+    const redirected = allPublished.find((row) => {
+      try {
+        const prev = JSON.parse(row.previousSlugsJson || "[]") as string[];
+        return prev.includes(slug);
+      } catch {
+        return false;
+      }
+    });
+    if (redirected) {
+      redirect(`/pages/${redirected.slug}`);
+    }
     notFound();
   }
 

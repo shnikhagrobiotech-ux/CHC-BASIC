@@ -121,12 +121,14 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Homepage",
         description: "Edit homepage copy, section order, visibility, drafts, and revisions.",
         icon: PanelLeft,
+        superOnly: true,
       },
       {
         id: "pages",
         label: "Pages",
         description: "Edit About Us, Contact, Privacy Policy, Terms, Disclaimer, and custom pages.",
         icon: FileText,
+        superOnly: true,
       },
       {
         id: "banners",
@@ -139,6 +141,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Navigation",
         description: "Configure header menus, dropdowns, and mobile navigation links.",
         icon: NavIcon,
+        superOnly: true,
       },
       {
         id: "media",
@@ -163,6 +166,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "SEO",
         description: "Inspect meta titles, indexing controls, sitemap.xml, and robots.txt.",
         icon: Globe,
+        superOnly: true,
       },
     ],
   },
@@ -675,6 +679,22 @@ export default function AdminDashboardPage() {
                   className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer transition-colors"
                 >
                   Enroll TOTP MFA
+                </button>
+              </div>
+            ) : activeMeta.superOnly && data.admin.staffRole !== "SUPER_ADMIN" ? (
+              <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 max-w-xl">
+                <h2 className="text-base font-medium text-[#111827] dark:text-white">
+                  Super Admin permission required
+                </h2>
+                <p className="text-xs text-[#525B6C] dark:text-[#A3A9B8] mt-1.5 leading-relaxed">
+                  Your account role ({data.admin.staffRole}) does not have access to {activeMeta.label}. Contact a Super Admin if you need changes published.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setTab("dashboard")}
+                  className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#111827] hover:bg-[#1F2937] text-white text-xs font-medium cursor-pointer transition-colors"
+                >
+                  Return to Dashboard
                 </button>
               </div>
             ) : (

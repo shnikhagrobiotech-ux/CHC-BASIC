@@ -12,7 +12,7 @@ export async function GET() {
 }
 
 export async function PUT(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

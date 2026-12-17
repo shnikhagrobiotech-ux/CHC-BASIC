@@ -20,7 +20,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

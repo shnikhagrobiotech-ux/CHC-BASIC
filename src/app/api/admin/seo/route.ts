@@ -4,7 +4,7 @@ import { ensureDatabaseReady, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
   await ensureDatabaseReady();
 

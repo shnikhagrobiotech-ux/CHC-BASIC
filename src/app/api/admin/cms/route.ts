@@ -10,14 +10,14 @@ import { prisma } from "@/lib/prisma";
 import type { HomepageContent } from "@/lib/types";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
   const cmsHomepage = await readHomepageStateFromDb();
   return ok({ cmsHomepage });
 }
 
 export async function PUT(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -48,7 +48,7 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies("SUPER_ADMIN");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+:root {
+  /* Ledger Ink Neutral Ramp (Light) */
+  --chc-bg: #f5f7fa;
+  --chc-card: #ffffff;
+  --chc-raised: #eceff4;
+  --chc-ink: #111827;
+  --chc-secondary: #4b5565;
+  --chc-muted: #525b6c;
+  --chc-hairline: rgba(17, 24, 39, 0.08);
+
+  /* Ledger Ink Neutral Ramp (Dark) */
+  --chc-dark-deep: #0b0d14;
+  --chc-dark-surface: #11141c;
+  --chc-dark-raised: #1a1e28;
+  --chc-dark-ink: #eef0f5;
+  --chc-dark-secondary: #a3a9b8;
+  --chc-dark-hairline: rgba(238, 240, 245, 0.08);
+
+  /* Brand & Semantic Accents */
+  --chc-accent: #0968d5;
+  --chc-accent-hover: #0652ad;
+  --chc-positive: #16a34a;
+  --chc-negative: #dc2626;
+
+  /* Elevation & Rhythm */
+  --chc-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05);
+  --chc-shadow-float: 0 8px 24px rgba(17, 24, 39, 0.06);
+
+  /* Single Motion Easing Curve */
+  --chc-dur-instant: 140ms;
+  --chc-dur-menu: 180ms;
+  --chc-dur-enter: 340ms;
+  --chc-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--chc-bg);
+  color: var(--chc-ink);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ledger Surface Steps */
+.chc-surface-card {
+  background-color: var(--chc-card);
+  border: 1px solid var(--chc-hairline);
+  box-shadow: var(--chc-shadow-sm);
+}
+
+.chc-surface-dark {
+  background-color: var(--chc-dark-surface);
+  border: 1px solid var(--chc-dark-hairline);
+  color: var(--chc-dark-ink);
+}
+
+/* Quiet Product Row / Card Interaction */
+.chc-product-card {
+  position: relative;
+  transition:
+    background-color var(--chc-dur-instant) var(--chc-ease-standard),
+    border-color var(--chc-dur-instant) var(--chc-ease-standard),
+    transform var(--chc-dur-instant) var(--chc-ease-standard);
+}
+
+.chc-product-card:hover {
+  border-color: rgba(17, 24, 39, 0.16);
+  background-color: #fafbfd;
+}
+
+.chc-product-card:active {
+  transform: scale(0.985);
+}
+
+.chc-product-card:focus-visible {
+  outline: 2px solid var(--chc-accent);
+  outline-offset: 2px;
+}
+
+/* Ledger Range Slider */
+input[type="range"].chc-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #dce3ec;
+  outline: none;
+}
+
+input[type="range"].chc-slider:focus-visible {
+  outline: 2px solid var(--chc-accent);
+  outline-offset: 4px;
+}
+
+input[type="range"].chc-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: var(--chc-accent);
+  border: 3px solid #ffffff;
+  box-shadow: var(--chc-shadow-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--chc-dur-instant) var(--chc-ease-standard),
+    transform var(--chc-dur-instant) var(--chc-ease-standard);
+}
+
+input[type="range"].chc-slider::-webkit-slider-thumb:hover {
+  background-color: var(--chc-accent-hover);
+  transform: scale(1.04);
+}
+
+@keyframes spinLoader {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.pb-spin {
+  animation: spinLoader 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .chc-product-card,
+  .chc-product-card:hover,
+  .chc-product-card:active {
+    transition: none;
+    transform: none;
+  }
+}

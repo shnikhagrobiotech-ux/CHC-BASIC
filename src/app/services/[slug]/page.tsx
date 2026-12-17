@@ -171,7 +171,7 @@ async function DynamicServiceContent({
               <span className="font-mono text-[#0968D5]">Step 02</span>
               <h3 className="text-sm font-medium text-[#111827]">Submit basic enquiry</h3>
               <p className="text-[#4B5565] leading-relaxed">
-                Share only your contact details and city—no PAN, Aadhaar, or bank statements upfront.
+                Share your contact details, city, and PAN/Aadhaar—no bank statements upfront.
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[#F5F7FA] border border-slate-900/[0.06] space-y-1">

@@ -44,7 +44,7 @@ async function DynamicEnquiryContent({
             <div className="space-y-3 pt-4 border-t border-white/[0.08] text-xs">
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-[#4CC38A] shrink-0 mt-0.5" strokeWidth={1.5} />
-                <span>No PAN, Aadhaar, or bank statements collected here.</span>
+                <span>PAN &amp; Aadhaar used strictly for eligibility assistance; no bank statements collected.</span>
               </div>
               <div className="flex items-start gap-2.5">
                 <PhoneCall className="w-4 h-4 text-[#A3A9B8] shrink-0 mt-0.5" strokeWidth={1.5} />

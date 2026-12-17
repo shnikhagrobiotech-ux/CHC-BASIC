@@ -28,6 +28,8 @@ export default function EnquiryForm({
   const [mobileNo, setMobileNo] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
+  const [panNumber, setPanNumber] = useState("");
+  const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [interestedService, setInterestedService] = useState(defaultService);
   const [message, setMessage] = useState("");
   const [consent, setConsent] = useState(false);
@@ -56,6 +58,8 @@ export default function EnquiryForm({
           mobileNo,
           email,
           city,
+          panNumber,
+          aadhaarNumber,
           interestedService,
           message,
           consent,
@@ -82,6 +86,8 @@ export default function EnquiryForm({
       setMobileNo("");
       setEmail("");
       setCity("");
+      setPanNumber("");
+      setAadhaarNumber("");
       setMessage("");
       setConsent(false);
       setPromoConsent(false);
@@ -176,6 +182,35 @@ export default function EnquiryForm({
           />
         </div>
 
+        <div>
+          <label className="block font-medium text-[#111827] mb-1">PAN card number</label>
+          <input
+            type="text"
+            maxLength={10}
+            value={panNumber}
+            onChange={(e) =>
+              setPanNumber(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+            }
+            placeholder="e.g. ABCDE1234F"
+            className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm font-mono text-[#111827] outline-none focus:border-[#0968D5]"
+            required
+          />
+        </div>
+
+        <div>
+          <label className="block font-medium text-[#111827] mb-1">Aadhaar card number</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={12}
+            value={aadhaarNumber}
+            onChange={(e) => setAadhaarNumber(e.target.value.replace(/\D/g, ""))}
+            placeholder="12-digit Aadhaar number"
+            className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm font-mono text-[#111827] outline-none focus:border-[#0968D5]"
+            required
+          />
+        </div>
+
         <div className={compact ? "" : "sm:col-span-2"}>
           <label className="block font-medium text-[#111827] mb-1">Interested service</label>
           <select
@@ -199,7 +234,7 @@ export default function EnquiryForm({
             rows={2}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Share preferred loan tenure, amount estimate, or question (do not share PAN or bank statements)"
+            placeholder="Share preferred loan tenure, amount estimate, or question (do not share bank statements)"
             className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm text-[#111827] outline-none focus:border-[#0968D5]"
           />
         </div>
@@ -231,7 +266,7 @@ export default function EnquiryForm({
             <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-[#0968D5] underline font-medium">
               Privacy Policy
             </a>
-            . No PAN, Aadhaar, or bank documents are collected here.
+            . No bank statements or credit reports are collected here.
           </span>
         </label>
 
@@ -251,7 +286,7 @@ export default function EnquiryForm({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 text-xs text-[#525B6C]">
           <ShieldCheck className="w-4 h-4 text-[#15803D]" strokeWidth={1.5} />
-          <span>No sensitive documents required</span>
+          <span>No bank statements required</span>
         </span>
         <button
           type="submit"

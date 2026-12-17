@@ -171,6 +171,8 @@ model Enquiry {
   mobileNo          String
   email             String    @default("")
   city              String    @default("Gurugram")
+  panNumber         String    @default("")
+  aadhaarNumber     String    @default("")
   interestedService    String
   message              String    @default("")
   consent              Boolean   @default(false)

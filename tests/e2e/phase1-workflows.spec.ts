@@ -36,16 +36,18 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     page,
     request,
   }) => {
-    // Reject PAN / Aadhaar fields at API boundary
+    // Reject bank statement / credit report fields at API boundary
     const blockedRes = await request.post("/api/enquiries", {
       data: {
         fullName: "Test Visitor",
         mobileNo: "9123456780",
         email: "visitor@example.in",
         city: "Gurugram",
+        panNumber: "ABCDE1234F",
+        aadhaarNumber: "234567890123",
         interestedService: "Personal Loans",
         consent: true,
-        panCard: "AAAAA0000A",
+        bankStatement: "base64-placeholder",
       },
     });
     expect(blockedRes.status()).toBe(400);
@@ -58,6 +60,8 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     await page.getByPlaceholder("10-digit mobile").fill("9811223344");
     await page.getByPlaceholder("name@example.in").fill("rohan.mehta@example.in");
     await page.getByPlaceholder("e.g. Mumbai, Delhi, Bengaluru").fill("Mumbai");
+    await page.getByPlaceholder("e.g. ABCDE1234F").fill("ABCDE1234F");
+    await page.getByPlaceholder("12-digit Aadhaar number").fill("234567890123");
     await consentCheckbox.check();
     await page.getByRole("button", { name: /Submit enquiry/i }).click();
 

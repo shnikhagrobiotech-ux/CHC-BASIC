@@ -39,15 +39,13 @@ export async function POST(request: NextRequest) {
     return fail("Spam submission rejected.", 400, "SPAM_REJECTED");
   }
 
-  // Enforce V1 privacy restriction: reject sensitive document fields in public enquiry payloads
+  // Reject unrelated document upload payloads on public enquiry forms
   if (
-    body.panCard !== undefined ||
-    body.aadhaar !== undefined ||
-    body.aadhaarNumber !== undefined ||
-    body.bankStatement !== undefined
+    body.bankStatement !== undefined ||
+    body.creditReport !== undefined
   ) {
     return fail(
-      "Do not submit PAN, Aadhaar, or bank statements on public enquiry forms.",
+      "Do not submit bank statements or credit reports on public enquiry forms.",
       400,
       "SENSITIVE_FIELD_DISALLOWED"
     );
@@ -57,6 +55,14 @@ export async function POST(request: NextRequest) {
   const mobileNo = String(body.mobileNo ?? "").replace(/\D/g, "");
   const email = stripHtmlAndControl(String(body.email ?? "")).slice(0, 120);
   const city = stripHtmlAndControl(String(body.city ?? "")).slice(0, 60);
+  const panNumber = String(body.panNumber ?? body.panCard ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 10);
+  const aadhaarNumber = String(body.aadhaarNumber ?? body.aadhaar ?? "")
+    .replace(/\D/g, "")
+    .slice(0, 12);
   const interestedService =
     stripHtmlAndControl(String(body.interestedService ?? "General Enquiry")).slice(0, 100) ||
     "General Enquiry";
@@ -84,6 +90,20 @@ export async function POST(request: NextRequest) {
   }
   if (city.length < 2) {
     return fail("Please enter your city.", 400, "INVALID_CITY");
+  }
+  if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(panNumber)) {
+    return fail(
+      "Please enter a valid 10-character PAN number (e.g. ABCDE1234F).",
+      400,
+      "INVALID_PAN"
+    );
+  }
+  if (!/^[0-9]{12}$/.test(aadhaarNumber)) {
+    return fail(
+      "Please enter a valid 12-digit Aadhaar number.",
+      400,
+      "INVALID_AADHAAR"
+    );
   }
   if (email && (!email.includes("@") || !email.includes("."))) {
     return fail("Please enter a valid email address.", 400, "INVALID_EMAIL");
@@ -140,6 +160,8 @@ export async function POST(request: NextRequest) {
         mobileNo,
         email,
         city,
+        panNumber,
+        aadhaarNumber,
         interestedService,
         message,
         consent: true,
@@ -179,6 +201,12 @@ export async function POST(request: NextRequest) {
       mobileNo: result.mobileNo,
       email: result.email,
       city: result.city,
+      panNumber: result.panNumber
+        ? `${result.panNumber.slice(0, 2)}******${result.panNumber.slice(-2)}`
+        : "",
+      aadhaarNumber: result.aadhaarNumber
+        ? `********${result.aadhaarNumber.slice(-4)}`
+        : "",
       interestedService: result.interestedService,
       message: result.message,
       consent: result.consent,

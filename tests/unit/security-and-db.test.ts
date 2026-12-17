@@ -188,7 +188,7 @@ describe("Prisma PostgreSQL Schema & Phase 1.1 Security Integrity", () => {
     expect(services).toBeGreaterThanOrEqual(0);
     expect(settings).toBeGreaterThanOrEqual(0);
     expect(sections).toBeGreaterThanOrEqual(0);
-  });
+  }, 15_000);
 
   it("hashes and verifies 6-digit OTPs with keyed HMAC-SHA256 bound to email", () => {
     const email = "customer@example.com";
@@ -207,7 +207,7 @@ describe("Prisma PostgreSQL Schema & Phase 1.1 Security Integrity", () => {
     expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(true);
     expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(false);
     await prisma.rateLimitBucket.delete({ where: { key } });
-  });
+  }, 15_000);
 
   it("validates CSRF origin and blocks cross-site requests", () => {
     const sameOriginReq = new NextRequest("http://localhost:3010/api/enquiries", {

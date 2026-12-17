@@ -99,6 +99,9 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
           name: "QA Super Admin",
           email: superEmail,
           password: superPass,
+          setupToken:
+            process.env.ADMIN_SETUP_TOKEN ||
+            "e2e_setup_token_0123456789abcdef0123456789",
         },
       });
       expect(setupPost.status()).toBe(200);

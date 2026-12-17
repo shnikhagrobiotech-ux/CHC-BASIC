@@ -2,21 +2,39 @@ name: CHC-BASIC CI
 
 on:
   push:
-    branches: [main, develop, "feature/**"]
+    branches: [main, develop, "feature/**", "staging/**"]
   pull_request:
     branches: [main, develop]
 
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: chc_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
-      DATABASE_URL: "file:./chc-ci.db"
+      DATABASE_URL: "postgresql://postgres:postgres@127.0.0.1:5432/chc_ci"
+      DIRECT_URL: "postgresql://postgres:postgres@127.0.0.1:5432/chc_ci"
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3019"
       AUTH_SECRET: "ci_test_auth_secret_0123456789abcdef0123456789abcdef"
       MFA_ENCRYPTION_KEY: "ci_test_mfa_key_0123456789abcdef0123456789abcdef0123"
       OTP_HASH_SECRET: "ci_test_otp_hmac_0123456789abcdef0123456789abcdef"
+      ADMIN_SETUP_TOKEN: "ci_setup_token_0123456789abcdef0123456789"
       CHC_ENABLE_DEMO_MODE: "false"
       CHC_TEST_EMAIL_ADAPTER: "true"
+      CHC_STAGING_MODE: "true"
 
     steps:
       - uses: actions/checkout@v4
@@ -27,9 +45,10 @@ jobs:
 
       - run: npm ci
       - run: npx prisma generate
-      - run: npx prisma db push --skip-generate
+      - run: npx prisma migrate deploy
       - run: npm run lint
       - run: npm run test
       - run: npm run build
       - run: npx playwright install chromium
       - run: npm run test:e2e
+      - run: npm audit --omit=dev --audit-level=critical

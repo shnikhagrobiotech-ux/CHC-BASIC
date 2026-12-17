@@ -39,6 +39,13 @@ export function isDemoModeEnabled(): boolean {
   return process.env.CHC_ENABLE_DEMO_MODE === "true";
 }
 
+export function isStagingMode(): boolean {
+  return (
+    process.env.CHC_STAGING_MODE === "true" ||
+    process.env.VERCEL_ENV === "preview"
+  );
+}
+
 export function isResendConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY?.trim());
 }
@@ -93,6 +100,14 @@ export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
     errors.push("CHC_ENABLE_DEMO_MODE must not be enabled in production.");
   }
 
+  if (
+    enforceStrict &&
+    process.env.VERCEL === "1" &&
+    process.env.CHC_TEST_EMAIL_ADAPTER === "true"
+  ) {
+    errors.push("CHC_TEST_EMAIL_ADAPTER must not be enabled on Vercel deployments.");
+  }
+
   if (errors.length > 0) {
     throw new Error(`[CHC-BASIC Environment Error] ${errors.join(" ")}`);
   }
@@ -102,7 +117,8 @@ export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
 
   return {
     nodeEnv,
-    databaseUrl: databaseUrl || "file:./chc.db",
+    databaseUrl:
+      databaseUrl || "postgresql://postgres:postgres@127.0.0.1:5432/chc_dev",
     siteUrl: getSiteUrl(),
     authSecret: authSecret || "dev-only-ephemeral-auth-secret-do-not-use-in-prod",
     mfaEncryptionKey:

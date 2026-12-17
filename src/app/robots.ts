@@ -1,7 +1,12 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/env";
+import { getSiteUrl, isStagingMode } from "@/lib/env";
 
 export default function robots(): MetadataRoute.Robots {
+  if (isStagingMode()) {
+    return {
+      rules: [{ userAgent: "*", disallow: "/" }],
+    };
+  }
   const baseUrl = getSiteUrl();
   return {
     rules: [

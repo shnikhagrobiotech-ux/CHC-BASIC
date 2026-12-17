@@ -176,8 +176,10 @@ describe("Sanitization, Rate Limiting, Demo Isolation & Financial Math", () => {
   });
 });
 
-describe("Prisma SQLite Schema & Phase 1.1 Security Integrity", () => {
-  it("can query core relational tables in SQLite", async () => {
+const hasPostgres = (process.env.DATABASE_URL ?? "").startsWith("postgres");
+
+describe("Prisma PostgreSQL Schema & Phase 1.1 Security Integrity", () => {
+  it.runIf(hasPostgres)("can query core relational tables in PostgreSQL", async () => {
     const [services, settings, sections] = await Promise.all([
       prisma.service.count(),
       prisma.websiteSetting.count(),
@@ -199,7 +201,7 @@ describe("Prisma SQLite Schema & Phase 1.1 Security Integrity", () => {
     expect(verifyOtpHmac("000000", hmac, email)).toBe(false);
   });
 
-  it("persists rate limit counters in SQLite across calls", async () => {
+  it.runIf(hasPostgres)("persists rate limit counters in PostgreSQL across calls", async () => {
     const key = `vitest-persist:${Date.now()}`;
     expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(true);
     expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(true);

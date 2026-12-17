@@ -1,13 +1,24 @@
+import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { checkRateLimit, fail, getClientIp, ok } from "@/lib/auth";
 import { ensureDatabaseReady, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 import { hashPasswordScrypt } from "@/lib/seed-v1";
 
+function verifySetupToken(provided: string): boolean {
+  const expected = process.env.ADMIN_SETUP_TOKEN?.trim() || "";
+  if (expected.length < 24 || !provided) return false;
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export async function GET() {
   await ensureDatabaseReady();
   const count = await prisma.adminUser.count();
-  return ok({ needsSetup: count === 0 });
+  const tokenConfigured = (process.env.ADMIN_SETUP_TOKEN?.trim().length ?? 0) >= 24;
+  return ok({ needsSetup: count === 0, tokenConfigured });
 }
 
 export async function POST(request: NextRequest) {
@@ -23,6 +34,17 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => null);
+  const setupToken = String(
+    body?.setupToken ?? request.headers.get("x-admin-setup-token") ?? ""
+  ).trim();
+  if (!verifySetupToken(setupToken)) {
+    return fail(
+      "Valid ADMIN_SETUP_TOKEN is required to initialize the first Super Admin.",
+      403,
+      "INVALID_SETUP_TOKEN"
+    );
+  }
+
   const name = String(body?.name ?? "").trim();
   const email = String(body?.email ?? "").trim().toLowerCase();
   const password = String(body?.password ?? "");

@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
+import { del, put } from "@vercel/blob";
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
 import {
@@ -11,7 +10,6 @@ import {
 } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
 const ALLOWED_MIME: Record<string, string> = {
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -95,13 +93,30 @@ export async function POST(request: NextRequest) {
       .slice(0, 40) || "upload";
   const filename = `${safeBase}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
 
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-  fs.writeFileSync(path.join(UPLOAD_DIR, filename), buffer);
+  if (!process.env.BLOB_READ_WRITE_TOKEN?.trim()) {
+    return fail(
+      "Blob storage is not configured (missing BLOB_READ_WRITE_TOKEN).",
+      503,
+      "BLOB_NOT_CONFIGURED"
+    );
+  }
+
+  let blobUrl: string;
+  try {
+    const blob = await put(`media/${filename}`, buffer, {
+      access: "public",
+      addRandomSuffix: false,
+      contentType: file.type,
+    });
+    blobUrl = blob.url;
+  } catch {
+    return fail("Failed to upload image to Blob storage.", 502, "BLOB_UPLOAD_FAILED");
+  }
 
   const created = await prisma.mediaAsset.create({
     data: {
       id: generatePrefixId("med"),
-      url: `/uploads/${filename}`,
+      url: blobUrl,
       filename,
       altText,
       mimeType: file.type,
@@ -180,11 +195,12 @@ export async function DELETE(request: NextRequest) {
     );
   }
 
-  if (target.url.startsWith("/uploads/")) {
-    const filePath = path.join(UPLOAD_DIR, path.basename(target.url));
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
-    }
+  if (
+    target.url.startsWith("https://") &&
+    target.url.includes(".blob.vercel-storage.com/") &&
+    process.env.BLOB_READ_WRITE_TOKEN?.trim()
+  ) {
+    await del(target.url).catch(() => {});
   }
 
   await prisma.mediaAsset.delete({ where: { id } });

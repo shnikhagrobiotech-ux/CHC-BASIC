@@ -34,12 +34,17 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npx prisma db push --skip-generate && npm run start -- -p 3019",
+    command: "npx prisma migrate deploy && npm run start -- -p 3019",
     url: "http://127.0.0.1:3019",
     reuseExistingServer: false,
     timeout: 60_000,
     env: {
-      DATABASE_URL: "file:./chc-e2e.db",
+      DATABASE_URL:
+        process.env.DATABASE_URL ||
+        "postgresql://postgres:postgres@127.0.0.1:5432/chc_ci",
+      DIRECT_URL:
+        process.env.DIRECT_URL ||
+        "postgresql://postgres:postgres@127.0.0.1:5432/chc_ci",
       NEXT_PUBLIC_SITE_URL: "http://127.0.0.1:3019",
       AUTH_SECRET:
         process.env.AUTH_SECRET ||
@@ -50,6 +55,9 @@ export default defineConfig({
       OTP_HASH_SECRET:
         process.env.OTP_HASH_SECRET ||
         "test_otp_hmac_secret_0123456789abcdef0123456789abcdef",
+      ADMIN_SETUP_TOKEN:
+        process.env.ADMIN_SETUP_TOKEN ||
+        "e2e_setup_token_0123456789abcdef0123456789",
       CHC_ENABLE_DEMO_MODE: "false",
       CHC_TEST_EMAIL_ADAPTER: "true",
     },

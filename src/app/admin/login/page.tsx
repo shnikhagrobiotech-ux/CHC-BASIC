@@ -14,6 +14,7 @@ export default function AdminLoginPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [setupToken, setSetupToken] = useState("");
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
   const [useRecovery, setUseRecovery] = useState(false);
@@ -41,7 +42,7 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/auth/setup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, setupToken }),
       });
       const data = await res.json();
       if (!res.ok || !data?.status) {
@@ -190,6 +191,23 @@ export default function AdminLoginPage() {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                  Admin setup token
+                </label>
+                <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
+                  <ShieldCheck className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
+                  <input
+                    type="password"
+                    value={setupToken}
+                    onChange={(e) => setSetupToken(e.target.value)}
+                    placeholder="Server-configured ADMIN_SETUP_TOKEN"
+                    className="flex-1 text-sm outline-none text-[#111827]"
+                    required
+                  />
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={loading}
@@ -252,7 +270,24 @@ export default function AdminLoginPage() {
                     <label className="block text-xs font-medium text-[#111827]">
                       {useRecovery ? "One-time recovery code" : "Authenticator 6-digit TOTP"}
                     </label>
-                    <button
+                    <div>
+                <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                  Admin setup token
+                </label>
+                <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
+                  <ShieldCheck className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
+                  <input
+                    type="password"
+                    value={setupToken}
+                    onChange={(e) => setSetupToken(e.target.value)}
+                    placeholder="Server-configured ADMIN_SETUP_TOKEN"
+                    className="flex-1 text-sm outline-none text-[#111827]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <button
                       type="button"
                       onClick={() => {
                         setUseRecovery(!useRecovery);
@@ -293,6 +328,23 @@ export default function AdminLoginPage() {
                   </div>
                 </div>
               )}
+
+              <div>
+                <label className="block text-xs font-medium text-[#111827] mb-1.5">
+                  Admin setup token
+                </label>
+                <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
+                  <ShieldCheck className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
+                  <input
+                    type="password"
+                    value={setupToken}
+                    onChange={(e) => setSetupToken(e.target.value)}
+                    placeholder="Server-configured ADMIN_SETUP_TOKEN"
+                    className="flex-1 text-sm outline-none text-[#111827]"
+                    required
+                  />
+                </div>
+              </div>
 
               <button
                 type="submit"

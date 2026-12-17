@@ -329,23 +329,6 @@ export default function AdminLoginPage() {
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-medium text-[#111827] mb-1.5">
-                  Admin setup token
-                </label>
-                <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
-                  <ShieldCheck className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
-                  <input
-                    type="password"
-                    value={setupToken}
-                    onChange={(e) => setSetupToken(e.target.value)}
-                    placeholder="Server-configured ADMIN_SETUP_TOKEN"
-                    className="flex-1 text-sm outline-none text-[#111827]"
-                    required
-                  />
-                </div>
-              </div>
-
               <button
                 type="submit"
                 disabled={loading}

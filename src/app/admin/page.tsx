@@ -603,10 +603,10 @@ export default function AdminDashboardPage() {
             </div>
           </header>
 
-          {data.admin.staffRole === "SUPER_ADMIN" && !data.admin.mfaEnabled && (
+          {!data.admin.mfaEnabled && (
             <div className="mx-4 sm:mx-6 mt-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span>
-                <strong>Security Policy:</strong> Authenticator TOTP MFA is mandatory for Super Admin accounts.
+                <strong>Security Policy:</strong> Authenticator TOTP MFA is mandatory before accessing administrative modules.
               </span>
               <button
                 type="button"
@@ -661,6 +661,24 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
+            {!data.admin.mfaEnabled ? (
+              <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 max-w-xl">
+                <h2 className="text-base font-medium text-[#111827] dark:text-white">
+                  MFA enrollment required
+                </h2>
+                <p className="text-xs text-[#525B6C] dark:text-[#A3A9B8] mt-1.5 leading-relaxed">
+                  Your administrator account does not have Authenticator TOTP MFA enabled yet. Enroll an authenticator app and save your recovery codes to unlock Enquiries, Services, Homepage CMS, and all administrative modules.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMfaModalOpen(true)}
+                  className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer transition-colors"
+                >
+                  Enroll TOTP MFA
+                </button>
+              </div>
+            ) : (
+              <>
             {tab === "dashboard" && dashboardStats && (
               <div className="space-y-6">
                 {/* Primary Business Metrics (4 prioritized cards) */}
@@ -846,6 +864,8 @@ export default function AdminDashboardPage() {
             )}
             {(tab === "audit" || tab === "settings" || tab === "seo") && (
               <SettingsAuditSeoModule mode={tab} data={data} onRefresh={fetchOverview} onToast={showToast} />
+            )}
+              </>
             )}
           </main>
         </div>

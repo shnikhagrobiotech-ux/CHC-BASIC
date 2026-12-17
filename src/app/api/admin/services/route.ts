@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { generatePrefixId, readServicesFromDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
@@ -12,17 +12,24 @@ function toSlug(raw: string): string {
 }
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission([
+    "services.create",
+    "services.edit",
+    "services.publish",
+  ]);
   if (!guard.ok) return guard.response;
   const services = await readServicesFromDb(false);
   return ok({ services });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("services.create");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("services.publish");
+  const wantActive = body?.active === true && canPublish;
   const name = String(body?.name ?? "").trim();
   const slug = toSlug(String(body?.slug || name));
   if (!name || !slug) {
@@ -68,7 +75,7 @@ export async function POST(request: NextRequest) {
         body?.ctaDestination ?? `/enquiry?service=${encodeURIComponent(name)}`
       ).trim(),
       displayOrder: Number(body?.displayOrder) || totalCount + 1,
-      active: body?.active !== false,
+      active: wantActive,
       metaTitle: String(body?.seo?.metaTitle ?? `${name} | Credit Help Center`).trim(),
       metaDescription: String(
         body?.seo?.metaDescription ?? body?.shortDescription ?? `Learn about ${name} at Credit Help Center.`
@@ -93,10 +100,15 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission(["services.edit", "services.publish"]);
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("services.publish");
+  if (typeof body?.active === "boolean" && !canPublish) {
+    return fail("Forbidden: Missing services.publish permission.", 403, "FORBIDDEN_PUBLISH");
+  }
   const id = String(body?.id ?? "");
   const current = await prisma.service.findUnique({ where: { id } });
   if (!current) {
@@ -177,7 +189,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("services.publish");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

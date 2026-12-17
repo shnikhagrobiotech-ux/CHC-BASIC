@@ -1,17 +1,17 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { generatePrefixId, readProductsFromDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
   const products = await readProductsFromDb(false);
   return ok({ products });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -123,7 +123,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

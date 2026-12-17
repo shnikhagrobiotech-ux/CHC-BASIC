@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { del, put } from "@vercel/blob";
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import {
   generatePrefixId,
   readMediaFromDb,
@@ -41,14 +41,14 @@ function hasValidImageSignature(buffer: Buffer, ext: string): boolean {
 }
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission(["media.upload", "media.delete"]);
   if (!guard.ok) return guard.response;
   const media = await readMediaFromDb();
   return ok({ media });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("media.upload");
   if (!guard.ok) return guard.response;
 
   const formData = await request.formData().catch(() => null);
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("media.upload");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -159,7 +159,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("media.delete");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

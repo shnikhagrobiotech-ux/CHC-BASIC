@@ -1,20 +1,23 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { generatePrefixId, readBannersFromDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission(["banners.edit", "banners.publish"]);
   if (!guard.ok) return guard.response;
   const banners = await readBannersFromDb(false);
   return ok({ banners });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("banners.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("banners.publish");
+  const wantActive = body?.active === true && canPublish;
   const title = String(body?.title ?? "").trim();
   if (!title) {
     return fail("Banner title is required.", 400);
@@ -39,7 +42,7 @@ export async function POST(request: NextRequest) {
       destinationUrl: String(body?.destinationUrl ?? "/enquiry").trim(),
       highlightsJson: JSON.stringify(highlights),
       displayOrder: Number(body?.displayOrder) || count + 1,
-      active: body?.active !== false,
+      active: wantActive,
     },
   });
 
@@ -57,10 +60,15 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission(["banners.edit", "banners.publish"]);
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("banners.publish");
+  if (typeof body?.active === "boolean" && !canPublish) {
+    return fail("Forbidden: Missing banners.publish permission.", 403, "FORBIDDEN_PUBLISH");
+  }
   const id = String(body?.id ?? "");
   const current = await prisma.banner.findUnique({ where: { id } });
   if (!current) {
@@ -108,7 +116,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("banners.publish");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

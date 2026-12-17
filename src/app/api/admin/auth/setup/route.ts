@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { checkRateLimit, fail, getClientIp, ok } from "@/lib/auth";
 import { ensureDatabaseReady, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
+import { ensureRbacSeeded } from "@/lib/rbac";
 import { hashPasswordScrypt } from "@/lib/seed-v1";
 
 function verifySetupToken(provided: string): boolean {
@@ -67,6 +68,18 @@ export async function POST(request: NextRequest) {
       mfaEnabled: false,
     },
   });
+
+  await ensureRbacSeeded();
+  const superRole = await prisma.role.findUnique({ where: { code: "SUPER_ADMIN" } });
+  if (superRole) {
+    await prisma.adminUserRole.create({
+      data: {
+        adminUserId: admin.id,
+        roleId: superRole.id,
+        assignedBy: "Initial Setup",
+      },
+    });
+  }
 
   await writeAuditLog({
     actor: admin.name,

@@ -4,6 +4,7 @@ import { generateSecureToken, sha256Hex } from "./crypto-mfa";
 import { ensureDatabaseReady, writeAuditLog } from "./db-store";
 import { getSiteUrl, validateEnv } from "./env";
 import { prisma } from "./prisma";
+import { resolveAdminEffectiveAccess } from "./rbac";
 import type { StaffRole } from "./types";
 
 export const SESSION_COOKIE_NAME = "pb_glss_session";
@@ -286,6 +287,8 @@ export async function getAdminSessionFromCookies() {
     return null;
   }
 
+  const access = await resolveAdminEffectiveAccess(session.adminUser.id);
+
   return {
     token,
     sessionId: session.id,
@@ -294,8 +297,19 @@ export async function getAdminSessionFromCookies() {
     customerId: session.adminUser.id,
     email: session.adminUser.email,
     displayName: session.adminUser.name,
+    employeeId: session.adminUser.employeeId,
+    department: session.adminUser.department,
+    legacyRoleNotice: session.adminUser.legacyRoleNotice,
     role: "ADMIN" as const,
-    staffRole: session.adminUser.role as StaffRole,
+    staffRole: (access.isSuperAdmin ? "SUPER_ADMIN" : session.adminUser.role) as StaffRole,
+    isSuperAdmin: access.isSuperAdmin,
+    roleCodes: access.roleCodes,
+    roleNames: access.roleNames,
+    primaryRoleCode: access.primaryRoleCode,
+    permissions: access.permissions,
+    enquiryScope: access.enquiryScope,
+    customerScope: access.customerScope,
+    supportScope: access.supportScope,
     mfaEnabled: session.adminUser.mfaEnabled,
     mobileNo: "",
     createdAt: session.createdAt.toISOString(),
@@ -331,7 +345,7 @@ export async function requireAdminFromCookies(
     }
     if (
       requiredStaffRole === "SUPER_ADMIN" &&
-      adminSession.staffRole !== "SUPER_ADMIN"
+      !adminSession.isSuperAdmin
     ) {
       await writeAuditLog({
         actor: adminSession.email,
@@ -366,4 +380,42 @@ export async function requireAdminFromCookies(
     ok: false as const,
     response: fail("Authentication required", 401, "passAuthenticationException"),
   };
+}
+
+export async function requireAdminPermission(
+  requiredPermission: string | string[],
+  options: { allowWithoutMfa?: boolean } = {}
+) {
+  const base = await requireAdminFromCookies(undefined, options);
+  if (!base.ok) return base;
+
+  const requiredList = Array.isArray(requiredPermission)
+    ? requiredPermission
+    : [requiredPermission];
+
+  const allowed =
+    base.session.isSuperAdmin ||
+    requiredList.some((code) => base.session.permissions.includes(code));
+
+  if (!allowed) {
+    await writeAuditLog({
+      actor: base.session.email,
+      adminUserId: base.session.adminUserId,
+      entityType: "RBAC",
+      entityId: requiredList.join("|"),
+      action: "Blocked Restricted Action",
+      summary: `Blocked ${base.session.primaryRoleCode} (${base.session.email}) lacking permission [${requiredList.join(" | ")}].`,
+    }).catch(() => {});
+
+    return {
+      ok: false as const,
+      response: fail(
+        `Forbidden: Missing required permission (${requiredList.join(" or ")}).`,
+        403,
+        "FORBIDDEN_PERMISSION"
+      ),
+    };
+  }
+
+  return base;
 }

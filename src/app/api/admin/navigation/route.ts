@@ -1,18 +1,18 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { readNavigationFromDb, replaceNavigationInDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 import type { NavigationConfig } from "@/lib/types";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("navigation.edit");
   if (!guard.ok) return guard.response;
   const navigation = await readNavigationFromDb();
   return ok({ navigation });
 }
 
 export async function PUT(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("navigation.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

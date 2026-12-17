@@ -48,9 +48,12 @@ import {
 } from "@/components/admin/AdminContentModules";
 import {
   SettingsAuditSeoModule,
-  StaffModule,
   SupportModule,
 } from "@/components/admin/AdminSystemModules";
+import {
+  RolesPermissionsModule,
+  StaffManagementModule,
+} from "@/components/admin/AdminRbacModules";
 import type { AdminModuleTab, AdminOverviewData } from "@/components/admin/admin-types";
 
 interface NavItem {
@@ -59,6 +62,7 @@ interface NavItem {
   description: string;
   icon: React.ComponentType<{ className?: string }>;
   superOnly?: boolean;
+  requiredPermissions?: string[];
 }
 
 interface NavGroup {
@@ -75,6 +79,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Dashboard",
         description: "Track inbound enquiries, follow-ups, conversions, and website status.",
         icon: LayoutDashboard,
+        requiredPermissions: ["dashboard.view"],
       },
     ],
   },
@@ -86,30 +91,35 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Enquiries",
         description: "Search, filter, assign, and update customer callback enquiries.",
         icon: ClipboardList,
+        requiredPermissions: ["enquiries.view"],
       },
       {
         id: "customers",
         label: "Customers",
         description: "View registered and enquiring customers with email verification status.",
         icon: Users,
+        requiredPermissions: ["customers.view"],
       },
       {
         id: "services",
         label: "Services",
         description: "Manage service pages, eligibility disclosures, and publication status.",
         icon: Briefcase,
+        requiredPermissions: ["services.create", "services.edit", "services.publish"],
       },
       {
         id: "products",
         label: "Products",
         description: "Maintain verified informational loan and credit card listings.",
         icon: CreditCard,
+        requiredPermissions: ["products.edit"],
       },
       {
         id: "banks",
         label: "Banks",
         description: "Manage bank, NBFC, and card issuer directory records.",
         icon: Building2,
+        requiredPermissions: ["products.edit"],
       },
     ],
   },
@@ -121,52 +131,56 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Homepage",
         description: "Edit homepage copy, section order, visibility, drafts, and revisions.",
         icon: PanelLeft,
-        superOnly: true,
+        requiredPermissions: ["homepage.edit", "homepage.publish", "homepage.rollback"],
       },
       {
         id: "pages",
         label: "Pages",
         description: "Edit About Us, Contact, Privacy Policy, Terms, Disclaimer, and custom pages.",
         icon: FileText,
-        superOnly: true,
+        requiredPermissions: ["pages.edit", "pages.publish"],
       },
       {
         id: "banners",
         label: "Banners",
         description: "Manage promotional carousel banners for desktop and mobile.",
         icon: Layers,
+        requiredPermissions: ["banners.edit", "banners.publish"],
       },
       {
         id: "navigation",
         label: "Navigation",
         description: "Configure header menus, dropdowns, and mobile navigation links.",
         icon: NavIcon,
-        superOnly: true,
+        requiredPermissions: ["navigation.edit"],
       },
       {
         id: "media",
         label: "Media",
         description: "Upload validated images and manage media library references.",
         icon: ImageIcon,
+        requiredPermissions: ["media.upload", "media.delete"],
       },
       {
         id: "blogs",
         label: "Blogs",
-        description: "Write, edit, and publish financial education articles.",
+        description: "Write, edit, review, and publish financial education articles.",
         icon: FileText,
+        requiredPermissions: ["blogs.create", "blogs.edit", "blogs.publish"],
       },
       {
         id: "faqs",
         label: "FAQs",
         description: "Manage frequently asked questions across categories and services.",
         icon: HelpCircle,
+        requiredPermissions: ["faqs.edit"],
       },
       {
         id: "seo",
         label: "SEO",
         description: "Inspect meta titles, indexing controls, sitemap.xml, and robots.txt.",
         icon: Globe,
-        superOnly: true,
+        requiredPermissions: ["seo.edit"],
       },
     ],
   },
@@ -178,13 +192,22 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Support",
         description: "Review and respond to customer portal support requests.",
         icon: MessageSquare,
+        requiredPermissions: ["support.view"],
       },
       {
         id: "staff",
         label: "Staff",
         description: "Manage administrator and staff accounts, roles, and active status.",
         icon: ShieldCheck,
+        requiredPermissions: ["staff.view", "staff.manage"],
+      },
+      {
+        id: "roles",
+        label: "Roles & Permissions",
+        description: "Configure system and custom roles, module permissions, and data scopes.",
+        icon: ShieldCheck,
         superOnly: true,
+        requiredPermissions: ["roles.manage"],
       },
       {
         id: "audit",
@@ -192,6 +215,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         description: "Inspect authentication, CMS, and administrative activity history.",
         icon: Activity,
         superOnly: true,
+        requiredPermissions: ["audit.view"],
       },
       {
         id: "settings",
@@ -199,6 +223,7 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         description: "Configure website branding, helpline numbers, address, and copyright.",
         icon: Settings,
         superOnly: true,
+        requiredPermissions: ["settings.manage"],
       },
     ],
   },
@@ -444,7 +469,9 @@ export default function AdminDashboardPage() {
           {!sidebarCollapsed && (
             <div className="truncate">
               <div className="text-sm font-medium text-white truncate">CHC Admin</div>
-              <div className="text-[11px] font-mono text-[#A3A9B8]">{data.admin.staffRole}</div>
+              <div className="text-[11px] font-mono text-[#A3A9B8]">
+                {data.admin.primaryRoleCode || data.admin.staffRole}
+              </div>
             </div>
           )}
         </div>
@@ -460,9 +487,14 @@ export default function AdminDashboardPage() {
 
       <nav aria-label="Admin navigation" className="flex-1 overflow-y-auto p-2.5 space-y-4">
         {SIDEBAR_GROUPS.map((grp) => {
-          const items = grp.items.filter(
-            (i) => !i.superOnly || data.admin.staffRole === "SUPER_ADMIN"
-          );
+          const perms = data.admin.permissions ?? [];
+          const isSuper = Boolean(data.admin.isSuperAdmin) || data.admin.staffRole === "SUPER_ADMIN";
+          const items = grp.items.filter((i) => {
+            if (isSuper) return true;
+            if (i.superOnly) return false;
+            if (!i.requiredPermissions || i.requiredPermissions.length === 0) return true;
+            return i.requiredPermissions.some((p) => perms.includes(p));
+          });
           if (items.length === 0) return null;
           return (
             <div key={grp.group}>
@@ -681,13 +713,21 @@ export default function AdminDashboardPage() {
                   Enroll TOTP MFA
                 </button>
               </div>
-            ) : activeMeta.superOnly && data.admin.staffRole !== "SUPER_ADMIN" ? (
+            ) : !(
+                Boolean(data.admin.isSuperAdmin) ||
+                data.admin.staffRole === "SUPER_ADMIN" ||
+                (!activeMeta.superOnly &&
+                  (!activeMeta.requiredPermissions ||
+                    activeMeta.requiredPermissions.some((p) =>
+                      (data.admin.permissions ?? []).includes(p)
+                    )))
+              ) ? (
               <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 max-w-xl">
                 <h2 className="text-base font-medium text-[#111827] dark:text-white">
-                  Super Admin permission required
+                  Access denied (403)
                 </h2>
                 <p className="text-xs text-[#525B6C] dark:text-[#A3A9B8] mt-1.5 leading-relaxed">
-                  Your account role ({data.admin.staffRole}) does not have access to {activeMeta.label}. Contact a Super Admin if you need changes published.
+                  Your account role ({data.admin.primaryRoleCode || data.admin.staffRole}) does not have permission to access {activeMeta.label}.
                 </p>
                 <button
                   type="button"
@@ -699,7 +739,115 @@ export default function AdminDashboardPage() {
               </div>
             ) : (
               <>
-            {tab === "dashboard" && dashboardStats && (
+            {tab === "dashboard" && dashboardStats && (() => {
+              const roleCode = data.admin.primaryRoleCode || data.admin.staffRole;
+              const perms = data.admin.permissions ?? [];
+              const has = (p: string) => Boolean(data.admin.isSuperAdmin) || perms.includes(p);
+              const showEnquiryView = has("enquiries.view") && data.admin.enquiryScope !== "NONE";
+              const showSupportView = has("support.view") && data.admin.supportScope !== "NONE";
+              const showCmsView = has("blogs.create") || has("blogs.edit") || has("blogs.publish") || has("services.edit") || has("homepage.edit");
+
+              if (!showEnquiryView && showCmsView) {
+                // Website Manager & Content Executive role-specific dashboard (zero customer PII)
+                return (
+                  <div className="space-y-6">
+                    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Published Services</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums">{data.metrics.activeServices}</div>
+                        <div className="text-xs text-[#525B6C] mt-1">of {data.metrics.totalServices} total</div>
+                      </div>
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Published Blogs</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums text-[#15803D]">{data.metrics.publishedBlogs}</div>
+                        <div className="text-xs text-[#525B6C] mt-1">Live articles</div>
+                      </div>
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Pending Review</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums text-[#0968D5]">{data.metrics.pendingReviewBlogs ?? 0}</div>
+                        <div className="text-xs text-[#525B6C] mt-1">Awaiting approval</div>
+                      </div>
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Draft Articles</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums text-amber-600">{data.metrics.draftBlogs ?? 0}</div>
+                        <div className="text-xs text-[#525B6C] mt-1">In progress</div>
+                      </div>
+                    </section>
+                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-3">
+                      <h2 className="text-base font-medium">
+                        {roleCode === "WEBSITE_MANAGER" ? "Content Approval Queue & Quick Actions" : "My Content Drafts & Quick Actions"}
+                      </h2>
+                      <div className="grid sm:grid-cols-4 gap-2 text-xs">
+                        {has("blogs.create") && (
+                          <button onClick={() => selectTab("blogs")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                            Manage Blogs
+                          </button>
+                        )}
+                        {has("homepage.edit") && (
+                          <button onClick={() => selectTab("homepage")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                            Edit Homepage
+                          </button>
+                        )}
+                        {has("banners.edit") && (
+                          <button onClick={() => selectTab("banners")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                            Manage Banners
+                          </button>
+                        )}
+                        {has("media.upload") && (
+                          <button onClick={() => selectTab("media")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                            Media Library
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+
+              if (!showEnquiryView && showSupportView) {
+                // Support Executive role-specific dashboard
+                const resolvedCount = data.tickets.filter((t) => t.status === "Resolved").length;
+                return (
+                  <div className="space-y-6">
+                    <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Assigned Tickets</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums">{data.tickets.length}</div>
+                      </div>
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Pending Responses</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums text-[#0968D5]">{data.metrics.openTickets}</div>
+                      </div>
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                        <div className="text-[13px] text-[#525B6C]">Resolved Tickets</div>
+                        <div className="text-3xl font-medium mt-1 tabular-nums text-[#15803D]">{resolvedCount}</div>
+                      </div>
+                    </section>
+                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5">
+                      <div className="flex items-center justify-between mb-3">
+                        <h2 className="text-base font-medium">Assigned Support Queue</h2>
+                        <button onClick={() => selectTab("support")} className="text-xs text-[#0968D5] font-medium cursor-pointer">
+                          Open Support →
+                        </button>
+                      </div>
+                      {data.tickets.length === 0 ? (
+                        <p className="text-xs text-[#525B6C]">No tickets assigned to your account.</p>
+                      ) : (
+                        <div className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
+                          {data.tickets.slice(0, 6).map((t) => (
+                            <div key={t.ticketId} className="py-2 flex items-center justify-between">
+                              <span><strong>{t.ticketId}</strong> · {t.subject}</span>
+                              <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/10">{t.status}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
               <div className="space-y-6">
                 {/* Primary Business Metrics (4 prioritized cards) */}
                 <section aria-label="Primary business metrics" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -850,7 +998,8 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {tab === "enquiries" && (
               <EnquiriesModule enquiries={data.enquiries} staffRole={data.admin.staffRole} onRefresh={fetchOverview} onToast={showToast} />
@@ -880,7 +1029,10 @@ export default function AdminDashboardPage() {
               <SupportModule tickets={data.tickets} onRefresh={fetchOverview} onToast={showToast} />
             )}
             {tab === "staff" && (
-              <StaffModule data={data} onRefresh={fetchOverview} onToast={showToast} />
+              <StaffManagementModule data={data} onRefresh={fetchOverview} onToast={showToast} />
+            )}
+            {tab === "roles" && (
+              <RolesPermissionsModule data={data} onRefresh={fetchOverview} onToast={showToast} />
             )}
             {(tab === "audit" || tab === "settings" || tab === "seo") && (
               <SettingsAuditSeoModule mode={tab} data={data} onRefresh={fetchOverview} onToast={showToast} />

@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { readEnquiriesFromDb, writeAuditLog } from "@/lib/db-store";
+import { fail, ok, requireAdminPermission, validateCsrfOrigin } from "@/lib/auth";
+import { formatDisplayDate, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
+import { buildEnquiryWhereScope } from "@/lib/rbac";
 import { escapeCsvCell } from "@/lib/sanitize";
 import type { EnquiryStatus } from "@/lib/types";
 
@@ -15,13 +16,81 @@ const VALID_STATUSES: EnquiryStatus[] = [
   "Closed",
 ];
 
+function mapEnquiry(e: {
+  id: string;
+  referenceNo: string;
+  fullName: string;
+  mobileNo: string;
+  email: string;
+  city: string;
+  panNumber: string;
+  aadhaarNumber: string;
+  interestedService: string;
+  message: string;
+  consent: boolean;
+  sourcePage: string;
+  referrer: string;
+  utmSource: string;
+  utmMedium: string;
+  utmCampaign: string;
+  status: string;
+  followUpDate: string;
+  internalNotes: string;
+  assignedStaffId: string | null;
+  assignedStaff: string;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: e.id,
+    referenceNo: e.referenceNo,
+    fullName: e.fullName,
+    mobileNo: e.mobileNo,
+    email: e.email,
+    city: e.city,
+    panNumber: e.panNumber,
+    aadhaarNumber: e.aadhaarNumber,
+    interestedService: e.interestedService,
+    message: e.message,
+    consent: e.consent,
+    source: e.sourcePage,
+    referrer: e.referrer,
+    utmSource: e.utmSource,
+    utmMedium: e.utmMedium,
+    utmCampaign: e.utmCampaign,
+    status: e.status as EnquiryStatus,
+    followUpDate: e.followUpDate,
+    internalNotes: e.internalNotes,
+    assignedStaffId: e.assignedStaffId ?? "",
+    assignedStaff: e.assignedStaff,
+    createdAt: formatDisplayDate(e.createdAt),
+    createdAtIso: e.createdAt.toISOString(),
+    updatedAt: formatDisplayDate(e.updatedAt),
+  };
+}
+
+async function listScopedEnquiries(adminUserId: string, scope: "ALL" | "TEAM" | "ASSIGNED" | "NONE") {
+  const rows = await prisma.enquiry.findMany({
+    where: buildEnquiryWhereScope(adminUserId, scope),
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map(mapEnquiry);
+}
+
 export async function GET(request: NextRequest) {
   const format = request.nextUrl.searchParams.get("format");
   const isExport = format === "csv";
-  const guard = await requireAdminFromCookies(isExport ? "SUPER_ADMIN" : undefined);
+  const guard = await requireAdminPermission(isExport ? "enquiries.export" : "enquiries.view");
   if (!guard.ok) return guard.response;
 
-  const enquiries = await readEnquiriesFromDb();
+  if (!guard.session.isSuperAdmin && guard.session.enquiryScope === "NONE") {
+    return fail("Forbidden: Your role does not include enquiry data scope.", 403, "FORBIDDEN_SCOPE");
+  }
+
+  const enquiries = await listScopedEnquiries(
+    guard.session.adminUserId,
+    guard.session.enquiryScope
+  );
 
   if (isExport) {
     const header = [
@@ -73,7 +142,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  const guard = await requireAdminPermission("enquiries.create");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -85,6 +155,22 @@ export async function POST(request: NextRequest) {
   }
   if (email && !email.includes("@")) {
     return fail("Please enter a valid email address.", 400);
+  }
+
+  const canAssign =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("enquiries.assign");
+  let assignedStaffId: string | null = guard.session.adminUserId;
+  let assignedStaff = guard.session.displayName;
+
+  if (canAssign && typeof body?.assignedStaffId === "string" && body.assignedStaffId.trim()) {
+    const targetAdmin = await prisma.adminUser.findUnique({
+      where: { id: body.assignedStaffId.trim() },
+      select: { id: true, name: true },
+    });
+    if (targetAdmin) {
+      assignedStaffId = targetAdmin.id;
+      assignedStaff = targetAdmin.name;
+    }
   }
 
   const referenceNo = `CHCENQ-${crypto.randomInt(10000, 99999)}`;
@@ -104,7 +190,8 @@ export async function POST(request: NextRequest) {
       status,
       followUpDate: String(body?.followUpDate ?? "").trim(),
       internalNotes: String(body?.internalNotes ?? "").trim(),
-      assignedStaff: String(body?.assignedStaff ?? guard.session.displayName).trim(),
+      assignedStaffId,
+      assignedStaff,
     },
   });
 
@@ -117,20 +204,54 @@ export async function POST(request: NextRequest) {
     summary: `Added enquiry for ${created.fullName} (${created.interestedService}).`,
   });
 
-  const enquiries = await readEnquiriesFromDb();
-  const mapped = enquiries.find((e) => e.id === created.id);
-  return ok({ enquiry: mapped, enquiries });
+  const enquiries = await listScopedEnquiries(
+    guard.session.adminUserId,
+    guard.session.enquiryScope
+  );
+  return ok({ enquiry: enquiries.find((e) => e.id === created.id), enquiries });
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  const guard = await requireAdminPermission("enquiries.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
-  const current = await prisma.enquiry.findUnique({ where: { id } });
+  const scopeWhere = buildEnquiryWhereScope(guard.session.adminUserId, guard.session.enquiryScope);
+  const current = await prisma.enquiry.findFirst({ where: { id, ...scopeWhere } });
   if (!current) {
-    return fail("Enquiry not found.", 404);
+    return fail("Enquiry not found or outside your assigned scope.", 403, "FORBIDDEN_RECORD_SCOPE");
+  }
+
+  let nextAssignedStaffId = current.assignedStaffId;
+  let nextAssignedStaff = current.assignedStaff;
+
+  const wantsAssign =
+    typeof body?.assignedStaffId === "string" || typeof body?.assignedStaff === "string";
+  if (wantsAssign) {
+    const canAssign =
+      guard.session.isSuperAdmin || guard.session.permissions.includes("enquiries.assign");
+    if (!canAssign) {
+      return fail("Forbidden: Missing enquiries.assign permission.", 403, "FORBIDDEN_PERMISSION");
+    }
+    if (typeof body?.assignedStaffId === "string") {
+      const targetId = body.assignedStaffId.trim();
+      if (!targetId) {
+        nextAssignedStaffId = null;
+        nextAssignedStaff = "Unassigned";
+      } else {
+        const staffRow = await prisma.adminUser.findUnique({
+          where: { id: targetId },
+          select: { id: true, name: true },
+        });
+        if (!staffRow) return fail("Assigned staff member not found.", 404);
+        nextAssignedStaffId = staffRow.id;
+        nextAssignedStaff = staffRow.name;
+      }
+    } else if (typeof body?.assignedStaff === "string") {
+      nextAssignedStaff = body.assignedStaff.trim() || "Unassigned";
+    }
   }
 
   const nextStatus: EnquiryStatus = VALID_STATUSES.includes(body?.status)
@@ -145,8 +266,8 @@ export async function PATCH(request: NextRequest) {
         typeof body?.followUpDate === "string" ? body.followUpDate : current.followUpDate,
       internalNotes:
         typeof body?.internalNotes === "string" ? body.internalNotes : current.internalNotes,
-      assignedStaff:
-        typeof body?.assignedStaff === "string" ? body.assignedStaff : current.assignedStaff,
+      assignedStaffId: nextAssignedStaffId,
+      assignedStaff: nextAssignedStaff,
     },
   });
 
@@ -155,17 +276,20 @@ export async function PATCH(request: NextRequest) {
     adminUserId: guard.session.adminUserId,
     entityType: "Enquiry",
     entityId: current.referenceNo,
-    action: "Updated Enquiry",
-    summary: `${current.fullName}: status ${current.status} -> ${nextStatus}.`,
+    action: wantsAssign ? "Assigned / Updated Enquiry" : "Updated Enquiry",
+    summary: `${current.fullName}: status ${current.status} -> ${nextStatus}, staff=${nextAssignedStaff}.`,
   });
 
-  const enquiries = await readEnquiriesFromDb();
-  const mapped = enquiries.find((e) => e.id === id);
-  return ok({ enquiry: mapped, enquiries });
+  const enquiries = await listScopedEnquiries(
+    guard.session.adminUserId,
+    guard.session.enquiryScope
+  );
+  return ok({ enquiry: enquiries.find((e) => e.id === id), enquiries });
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  const guard = await requireAdminPermission("enquiries.delete");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";
@@ -184,6 +308,9 @@ export async function DELETE(request: NextRequest) {
     summary: `Removed enquiry ${target.referenceNo} (${target.fullName}).`,
   });
 
-  const enquiries = await readEnquiriesFromDb();
+  const enquiries = await listScopedEnquiries(
+    guard.session.adminUserId,
+    guard.session.enquiryScope
+  );
   return ok({ deletedId: id, enquiries });
 }

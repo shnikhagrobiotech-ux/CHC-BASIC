@@ -14,10 +14,14 @@ datasource db {
 
 model AdminUser {
   id                        String              @id @default(cuid())
+  employeeId                String              @default("")
   name                      String
   email                     String              @unique
   passwordHash              String
-  role                      String              @default("STAFF") // SUPER_ADMIN | STAFF
+  role                      String              @default("STAFF") // Legacy fallback: SUPER_ADMIN | STAFF
+  department                String              @default("")
+  reportingManagerId        String?
+  legacyRoleNotice          Boolean             @default(false)
   active                    Boolean             @default(true)
   mfaEnabled                Boolean             @default(false)
   mfaSecretEncrypted        String?
@@ -31,12 +35,78 @@ model AdminUser {
   createdAt                 DateTime            @default(now())
   updatedAt                 DateTime            @updatedAt
 
-  sessions      Session[]
-  recoveryCodes AdminRecoveryCode[]
-  auditLogs     AuditLog[]
-  enquiries     Enquiry[]           @relation("AssignedEnquiries")
+  reportingManager AdminUser?          @relation("AdminReporting", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  directReports    AdminUser[]         @relation("AdminReporting")
+  sessions         Session[]
+  recoveryCodes    AdminRecoveryCode[]
+  auditLogs        AuditLog[]
+  enquiries        Enquiry[]           @relation("AssignedEnquiries")
+  assignedTickets  SupportRequest[]    @relation("AssignedTickets")
+  userRoles        AdminUserRole[]
 
   @@index([role, active])
+  @@index([reportingManagerId])
+}
+
+model Role {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  name          String
+  description   String   @default("")
+  isSystem      Boolean  @default(false)
+  isProtected   Boolean  @default(false)
+  active        Boolean  @default(true)
+  enquiryScope  String   @default("NONE") // ALL | TEAM | ASSIGNED | NONE
+  customerScope String   @default("NONE") // ALL | TEAM | ASSIGNED | NONE
+  supportScope  String   @default("NONE") // ALL | TEAM | ASSIGNED | NONE
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  permissions RolePermission[]
+  userRoles   AdminUserRole[]
+
+  @@index([active, isSystem])
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  code        String   @unique // e.g. enquiries.view
+  module      String
+  action      String
+  label       String
+  isSuperOnly Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@index([module, action])
+}
+
+model RolePermission {
+  id           String   @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model AdminUserRole {
+  id          String   @id @default(cuid())
+  adminUserId String
+  roleId      String
+  assignedBy  String   @default("System")
+  createdAt   DateTime @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  role      Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([adminUserId, roleId])
+  @@index([roleId])
 }
 
 model AdminRecoveryCode {
@@ -238,6 +308,10 @@ model Service {
   ctaDestination        String
   displayOrder          Int      @default(1)
   active                Boolean  @default(true) // publication status
+  workflowStatus        String   @default("PUBLISHED") // DRAFT | PENDING_REVIEW | PUBLISHED | ARCHIVED
+  reviewComment         String   @default("")
+  submittedById         String?
+  reviewedById          String?
   metaTitle             String   @default("")
   metaDescription       String   @default("")
   canonicalUrl          String   @default("")
@@ -281,20 +355,25 @@ model FinancialProduct {
 }
 
 model SupportRequest {
-  id         String   @id @default(cuid())
-  ticketId   String   @unique
-  customerId String?
-  category   String   @default("General")
-  subject    String
-  message    String
-  status     String   @default("Open") // Open | In Review | Resolved
-  adminReply String   @default("")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id                String   @id @default(cuid())
+  ticketId          String   @unique
+  customerId        String?
+  assignedStaffId   String?
+  assignedStaffName String   @default("Unassigned")
+  category          String   @default("General")
+  subject           String
+  message           String
+  status            String   @default("Open") // Open | In Review | Resolved
+  adminReply        String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer      Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedAdmin AdminUser? @relation("AssignedTickets", fields: [assignedStaffId], references: [id], onDelete: SetNull)
 
-  @@index([customerId, status])
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([assignedStaffId])
 }
 
 // ============================================================================
@@ -335,7 +414,10 @@ model Page {
   pageType          String   @default("custom") // about | contact | privacy | terms | disclaimer | custom
   summary           String   @default("")
   contentHtml       String
-  status            String   @default("published") // draft | published
+  status            String   @default("published") // draft | pending_review | published | archived
+  reviewComment     String   @default("")
+  submittedById     String?
+  reviewedById      String?
   metaTitle         String   @default("")
   metaDescription   String   @default("")
   canonicalUrl      String   @default("")
@@ -360,6 +442,10 @@ model Banner {
   highlightsJson String   @default("[]")
   displayOrder   Int       @default(1)
   active         Boolean   @default(true)
+  workflowStatus String    @default("PUBLISHED") // DRAFT | PENDING_REVIEW | PUBLISHED | ARCHIVED
+  reviewComment  String    @default("")
+  submittedById  String?
+  reviewedById   String?
   startsAt       DateTime?
   endsAt         DateTime?
   createdAt      DateTime  @default(now())
@@ -422,7 +508,10 @@ model BlogPost {
   category        String    @default("Credit Education")
   excerpt         String    @default("")
   contentHtml     String
-  status          String    @default("draft") // draft | published
+  status          String    @default("draft") // draft | pending_review | published | archived
+  reviewComment   String    @default("")
+  submittedById   String?
+  reviewedById    String?
   publishedAt     DateTime?
   metaTitle       String    @default("")
   metaDescription String    @default("")

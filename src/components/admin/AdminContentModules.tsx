@@ -644,6 +644,10 @@ export function BlogsFaqsNavModule({
   }
 
   // Blogs
+  const canPublishBlogs =
+    Boolean(data.admin.isSuperAdmin) ||
+    Boolean(data.admin.permissions?.includes("blogs.publish"));
+
   const saveBlog = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBlog) return;
@@ -653,10 +657,13 @@ export function BlogsFaqsNavModule({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(editingBlog),
     });
+    const json = await res.json().catch(() => null);
     if (res.ok) {
       onToast("Blog post saved.");
       setEditingBlog(null);
       await onRefresh();
+    } else {
+      onToast(json?.statusMessage || "Failed to save blog post.");
     }
   };
 
@@ -675,15 +682,40 @@ export function BlogsFaqsNavModule({
         <div className="grid md:grid-cols-2 gap-4">
           {data.blogs.map((b) => (
             <div key={b.id} className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2">
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center">
                 <span className="font-mono text-[11px] text-[#0968D5]">{b.category}</span>
-                <span className={`px-2 py-0.5 rounded-full ${b.status === "published" ? "bg-[#ECFDF5] text-[#15803D]" : "bg-amber-50 text-amber-800"}`}>{b.status}</span>
+                <span className={`px-2 py-0.5 rounded-full font-medium ${b.status === "published" ? "bg-[#ECFDF5] text-[#15803D]" : b.status === "pending_review" ? "bg-blue-50 text-[#0968D5]" : b.status === "archived" ? "bg-slate-100 text-slate-600" : "bg-amber-50 text-amber-800"}`}>
+                  {b.status === "pending_review" ? "Pending Review" : b.status}
+                </span>
               </div>
               <h4 className="text-sm font-medium">{b.title}</h4>
               <p className="text-[#525B6C] line-clamp-2">{b.excerpt}</p>
+              {b.reviewComment && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 rounded px-2.5 py-1">
+                  Review note: {b.reviewComment}
+                </p>
+              )}
               <div className="flex gap-2 pt-2 border-t border-slate-100 dark:border-white/10">
                 <button onClick={() => setEditingBlog(b)} className="px-2.5 py-1 rounded border border-slate-200 dark:border-white/10 cursor-pointer">Edit</button>
-                {staffRole === "SUPER_ADMIN" && (
+                {b.status === "draft" && (
+                  <button
+                    onClick={async () => {
+                      const res = await fetch("/api/admin/blogs", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ id: b.id, status: "pending_review" }),
+                      });
+                      if (res.ok) {
+                        onToast("Submitted for Website Manager review.");
+                        await onRefresh();
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded border border-[#0968D5]/30 text-[#0968D5] cursor-pointer"
+                  >
+                    Submit for review
+                  </button>
+                )}
+                {canPublishBlogs && (
                   <button
                     onClick={async () => {
                       await fetch(`/api/admin/blogs?id=${encodeURIComponent(b.id)}`, { method: "DELETE" });
@@ -706,13 +738,23 @@ export function BlogsFaqsNavModule({
             <input placeholder="Title" value={editingBlog.title ?? ""} onChange={(e) => setEditingBlog({ ...editingBlog, title: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15" required />
             <div className="grid grid-cols-2 gap-2">
               <input placeholder="Category" value={editingBlog.category ?? ""} onChange={(e) => setEditingBlog({ ...editingBlog, category: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15" />
-              <select value={editingBlog.status ?? "draft"} onChange={(e) => setEditingBlog({ ...editingBlog, status: e.target.value as "draft" | "published" })} className="px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A1E28]">
+              <select value={editingBlog.status ?? "draft"} onChange={(e) => setEditingBlog({ ...editingBlog, status: e.target.value })} className="px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#1A1E28]">
                 <option value="draft">Draft</option>
-                <option value="published">Published</option>
+                <option value="pending_review">Pending Review</option>
+                {canPublishBlogs && <option value="published">Published</option>}
+                {canPublishBlogs && <option value="archived">Archived</option>}
               </select>
             </div>
             <input placeholder="Excerpt" value={editingBlog.excerpt ?? ""} onChange={(e) => setEditingBlog({ ...editingBlog, excerpt: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15" />
             <textarea rows={5} placeholder="Article HTML" value={editingBlog.contentHtml ?? ""} onChange={(e) => setEditingBlog({ ...editingBlog, contentHtml: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15 font-mono" />
+            {canPublishBlogs && (
+              <input
+                placeholder="Reviewer comment (optional when returning to draft or publishing)"
+                value={editingBlog.reviewComment ?? ""}
+                onChange={(e) => setEditingBlog({ ...editingBlog, reviewComment: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-white/15"
+              />
+            )}
             <button type="submit" className="w-full h-9 rounded-lg bg-[#0968D5] text-white font-medium cursor-pointer">Save Blog Post</button>
           </form>
         </div>

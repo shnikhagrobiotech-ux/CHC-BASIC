@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { generatePrefixId, readPagesFromDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 import { sanitizeRichHtml } from "@/lib/sanitize";
@@ -13,17 +13,22 @@ function toSlug(raw: string): string {
 }
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission(["pages.edit", "pages.publish"]);
   if (!guard.ok) return guard.response;
   const pages = await readPagesFromDb(false);
   return ok({ pages });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("pages.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("pages.publish");
+  if (body?.status === "published" && !canPublish) {
+    return fail("Forbidden: Missing pages.publish permission.", 403, "FORBIDDEN_PUBLISH");
+  }
   const title = String(body?.title ?? "").trim();
   const slug = toSlug(String(body?.slug || title));
   if (!title || !slug) {
@@ -66,10 +71,15 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission(["pages.edit", "pages.publish"]);
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("pages.publish");
+  if (body?.status === "published" && !canPublish) {
+    return fail("Forbidden: Missing pages.publish permission.", 403, "FORBIDDEN_PUBLISH");
+  }
   const id = String(body?.id ?? "");
   const current = await prisma.page.findUnique({ where: { id } });
   if (!current) {
@@ -124,7 +134,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("pages.publish");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

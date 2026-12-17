@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import {
   publishHomepageContentToDb,
   readHomepageStateFromDb,
@@ -10,14 +10,18 @@ import { prisma } from "@/lib/prisma";
 import type { HomepageContent } from "@/lib/types";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission([
+    "homepage.edit",
+    "homepage.publish",
+    "homepage.rollback",
+  ]);
   if (!guard.ok) return guard.response;
   const cmsHomepage = await readHomepageStateFromDb();
   return ok({ cmsHomepage });
 }
 
 export async function PUT(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("homepage.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -48,11 +52,18 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission(["homepage.publish", "homepage.rollback"]);
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
   const action = String(body?.action ?? "");
+  const has = (p: string) => guard.session.isSuperAdmin || guard.session.permissions.includes(p);
+  if (action === "publish" && !has("homepage.publish")) {
+    return fail("Forbidden: Missing homepage.publish permission.", 403, "FORBIDDEN_PERMISSION");
+  }
+  if (action === "rollback" && !has("homepage.rollback")) {
+    return fail("Forbidden: Missing homepage.rollback permission.", 403, "FORBIDDEN_PERMISSION");
+  }
   const actor = guard.session.displayName;
   const current = await readHomepageStateFromDb();
 

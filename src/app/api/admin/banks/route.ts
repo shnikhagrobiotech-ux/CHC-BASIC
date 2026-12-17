@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies, validateCsrfOrigin } from "@/lib/auth";
+import { fail, ok, requireAdminPermission, validateCsrfOrigin } from "@/lib/auth";
 import { ensureDatabaseReady, formatDisplayDate, generatePrefixId, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
@@ -27,7 +27,7 @@ function mapBank(b: {
 }
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
   await ensureDatabaseReady();
   const rows = await prisma.bankDirectory.findMany({ orderBy: { displayOrder: "asc" } });
@@ -36,7 +36,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
@@ -119,7 +119,7 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("products.edit");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

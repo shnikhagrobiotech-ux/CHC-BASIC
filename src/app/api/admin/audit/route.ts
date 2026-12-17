@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { ok, requireAdminFromCookies } from "@/lib/auth";
+import { ok, requireAdminPermission } from "@/lib/auth";
 import { readAuditLogsFromDb } from "@/lib/db-store";
 
 export async function GET(request: NextRequest) {
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("audit.view");
   if (!guard.ok) return guard.response;
 
   const rawLimit = Number(request.nextUrl.searchParams.get("limit") ?? 200);

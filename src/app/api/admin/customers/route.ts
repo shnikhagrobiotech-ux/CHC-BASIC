@@ -1,16 +1,63 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { ensureDatabaseReady, readCustomersFromDb, writeAuditLog } from "@/lib/db-store";
+import { fail, ok, requireAdminPermission, validateCsrfOrigin } from "@/lib/auth";
+import { ensureDatabaseReady, formatDisplayDate, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
+import { buildCustomerWhereScope } from "@/lib/rbac";
 import { escapeCsvCell } from "@/lib/sanitize";
+
+async function listScopedCustomers(
+  adminUserId: string,
+  customerScope: "ALL" | "TEAM" | "ASSIGNED" | "NONE",
+  enquiryScope: "ALL" | "TEAM" | "ASSIGNED" | "NONE",
+  supportScope: "ALL" | "TEAM" | "ASSIGNED" | "NONE"
+) {
+  await ensureDatabaseReady();
+  const where = buildCustomerWhereScope(
+    adminUserId,
+    customerScope,
+    enquiryScope,
+    supportScope
+  );
+  const rows = await prisma.customer.findMany({
+    where,
+    orderBy: { createdAt: "desc" },
+    include: { _count: { select: { enquiries: true, supportRequests: true } } },
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    fullName: c.fullName,
+    mobileNo: c.mobileNo ?? "",
+    mobileVerified: c.mobileVerified,
+    emailId: c.emailId ?? "",
+    emailVerified: c.emailVerified,
+    authProvider: c.authProvider,
+    city: c.city,
+    source: c.source,
+    status: c.status as "Active" | "Inactive",
+    enquiryCount: c._count.enquiries,
+    ticketCount: c._count.supportRequests,
+    registeredAt: formatDisplayDate(c.registeredAt),
+  }));
+}
 
 export async function GET(request: NextRequest) {
   const exportCsv = request.nextUrl.searchParams.get("export") === "csv";
-  // Unrestricted customer data export is reserved strictly for SUPER_ADMIN
-  const guard = await requireAdminFromCookies(exportCsv ? "SUPER_ADMIN" : undefined);
+  const guard = await requireAdminPermission(
+    exportCsv ? "customers.export" : "customers.view"
+  );
   if (!guard.ok) return guard.response;
 
-  const customers = await readCustomersFromDb();
+  const s = guard.session;
+  if (!s.isSuperAdmin && s.customerScope === "NONE") {
+    return fail("Forbidden: Your role does not allow customer contact access.", 403, "FORBIDDEN_SCOPE");
+  }
+
+  const customers = await listScopedCustomers(
+    s.adminUserId,
+    s.customerScope,
+    s.enquiryScope,
+    s.supportScope
+  );
 
   if (exportCsv) {
     const header = ["ID", "Full Name", "Mobile", "Email", "City", "Source", "Status", "Registered"].join(",");
@@ -27,8 +74,8 @@ export async function GET(request: NextRequest) {
       ].join(",")
     );
     await writeAuditLog({
-      actor: guard.session.displayName,
-      adminUserId: guard.session.adminUserId,
+      actor: s.displayName,
+      adminUserId: s.adminUserId,
       entityType: "Customer",
       entityId: "export-csv",
       action: "Exported Customers CSV",
@@ -47,15 +94,24 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminFromCookies();
+  if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  const guard = await requireAdminPermission("customers.edit");
   if (!guard.ok) return guard.response;
 
+  const s = guard.session;
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
   await ensureDatabaseReady();
-  const current = await prisma.customer.findUnique({ where: { id } });
+
+  const scopeWhere = buildCustomerWhereScope(
+    s.adminUserId,
+    s.customerScope,
+    s.enquiryScope,
+    s.supportScope
+  );
+  const current = await prisma.customer.findFirst({ where: { id, ...scopeWhere } });
   if (!current) {
-    return fail("Customer not found.", 404);
+    return fail("Customer not found or outside your assigned scope.", 403, "FORBIDDEN_RECORD_SCOPE");
   }
 
   const nextStatus =
@@ -69,15 +125,19 @@ export async function PATCH(request: NextRequest) {
   });
 
   await writeAuditLog({
-    actor: guard.session.displayName,
-    adminUserId: guard.session.adminUserId,
+    actor: s.displayName,
+    adminUserId: s.adminUserId,
     entityType: "Customer",
-    entityId: current.id,
+    entityId: id,
     action: "Updated Customer",
-    summary: `${current.fullName}: status ${nextStatus}, city ${nextCity}.`,
+    summary: `Updated ${current.fullName} (status=${nextStatus}, city=${nextCity}).`,
   });
 
-  const customers = await readCustomersFromDb();
-  const mapped = customers.find((c) => c.id === id);
-  return ok({ customer: mapped, customers });
+  const customers = await listScopedCustomers(
+    s.adminUserId,
+    s.customerScope,
+    s.enquiryScope,
+    s.supportScope
+  );
+  return ok({ customer: customers.find((c) => c.id === id), customers });
 }

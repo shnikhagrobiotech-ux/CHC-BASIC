@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
+import { fail, ok, requireAdminPermission } from "@/lib/auth";
 import { readSettingsFromDb, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminPermission("settings.manage");
   if (!guard.ok) return guard.response;
   const settings = await readSettingsFromDb();
   return ok({ settings });
@@ -12,7 +12,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   // General site settings & brand controls restricted to SUPER_ADMIN
-  const guard = await requireAdminFromCookies("SUPER_ADMIN");
+  const guard = await requireAdminPermission("settings.manage");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

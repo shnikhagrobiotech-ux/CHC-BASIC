@@ -197,6 +197,7 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     let hitRateLimit = false;
     for (let i = 0; i < 18; i++) {
       const res = await request.post("/api/admin/auth/login", {
+        headers: { "X-Forwarded-For": "203.0.113.99" },
         data: { email: "ratelimit@example.com", password: "BadPassword123!" },
       });
       if (res.status() === 429) {
@@ -236,5 +237,85 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
       data: { email: "e2e-cust@example.com" },
     });
     expect(send2.status()).toBe(429);
+  });
+
+  test("7. Phase 2 Admin Panel CMS, Services, Products, Banks, Blogs, FAQs & Screenshots", async ({
+    page,
+    request,
+  }) => {
+    const validTotp = generateTotpCode(mfaSecret);
+    const loginRes = await page.request.post("/api/admin/auth/login", {
+      headers: { "X-Forwarded-For": "203.0.113.10" },
+      data: { email: superEmail, password: superPass, mfaCode: validTotp },
+    });
+    if (loginRes.status() !== 200) {
+      const staffRes = await page.request.post("/api/admin/auth/login", {
+        headers: { "X-Forwarded-For": "203.0.113.11" },
+        data: { email: staffEmail, password: staffPass },
+      });
+      expect(staffRes.status()).toBe(200);
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/admin");
+    await expect(page.getByText(/Total Enquiries/i)).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase2_admin_dashboard_1440.png",
+    });
+
+    // Navigate through key Phase 2 modules and verify live rendering + capture screenshots
+    await page.getByRole("button", { name: "Enquiries", exact: true }).click();
+    await expect(page.getByText("Rohan Mehta")).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase2_admin_enquiries_1440.png",
+    });
+
+    await page.getByRole("button", { name: "Services", exact: true }).click();
+    await expect(page.getByRole("button", { name: /New Service/i })).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase2_admin_services_1440.png",
+    });
+
+    await page.getByRole("button", { name: "Homepage", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Publish Live/i })).toBeVisible();
+    await page.screenshot({
+      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase2_admin_homepage_cms_1440.png",
+    });
+
+    await page.getByRole("button", { name: "Blogs", exact: true }).click();
+    await expect(page.getByRole("button", { name: /Write Blog Post/i })).toBeVisible();
+
+    // API CRUD checks for Phase 2 modules (Banks, Blogs, FAQs, SEO)
+    const bankRes = await page.request.post("/api/admin/banks", {
+      data: { name: "Phase 2 Test Bank", category: "Bank", isVerifiedPartner: false },
+    });
+    expect(bankRes.status()).toBe(200);
+
+    const blogRes = await page.request.post("/api/admin/blogs", {
+      data: {
+        title: "Understanding Credit Utilization",
+        category: "Credit Education",
+        excerpt: "Keep utilization below 30%",
+        contentHtml: "<p>Verified educational guide.</p>",
+        status: "published",
+      },
+    });
+    expect(blogRes.status()).toBe(200);
+
+    const faqRes = await page.request.post("/api/admin/faqs", {
+      data: {
+        category: "Enquiries",
+        question: "How quickly does an advisor call back?",
+        answer: "During standard business hours.",
+      },
+    });
+    expect(faqRes.status()).toBe(200);
+
+    const seoRes = await page.request.get("/api/admin/seo");
+    expect(seoRes.status()).toBe(200);
+
+    const robotsRes = await request.get("/robots.txt");
+    expect(robotsRes.status()).toBe(200);
+    expect(await robotsRes.text()).toContain("Disallow: /admin");
   });
 });

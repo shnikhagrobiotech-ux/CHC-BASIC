@@ -75,6 +75,10 @@ export interface EnquiryRecord {
   message: string;
   consent: boolean;
   source: string;
+  referrer?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
   status: EnquiryStatus;
   followUpDate: string;
   internalNotes: string;

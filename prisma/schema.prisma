@@ -352,9 +352,11 @@ model Banner {
   ctaLabel       String
   destinationUrl String
   highlightsJson String   @default("[]")
-  displayOrder   Int      @default(1)
-  active         Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  displayOrder   Int       @default(1)
+  active         Boolean   @default(true)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  createdAt      DateTime  @default(now())
   updatedAt      DateTime @updatedAt
 
   @@index([active, displayOrder])
@@ -392,6 +394,7 @@ model MediaAsset {
 model FAQ {
   id              String   @id @default(cuid())
   category        String   @default("General")
+  serviceSlug     String   @default("")
   question        String
   answer          String
   displayOrder    Int      @default(1)

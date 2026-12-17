@@ -27,8 +27,11 @@ export async function GET() {
     customers,
     services,
     products,
+    banks,
     banners,
     pages,
+    blogs,
+    faqs,
     media,
     navigation,
     settings,
@@ -41,8 +44,11 @@ export async function GET() {
     readCustomersFromDb(),
     readServicesFromDb(false),
     readProductsFromDb(false),
+    prisma.bankDirectory.findMany({ orderBy: { displayOrder: "asc" } }),
     readBannersFromDb(false),
     readPagesFromDb(false),
+    prisma.blogPost.findMany({ orderBy: { updatedAt: "desc" } }),
+    prisma.fAQ.findMany({ orderBy: { displayOrder: "asc" } }),
     readMediaFromDb(),
     readNavigationFromDb(),
     readSettingsFromDb(),
@@ -55,11 +61,21 @@ export async function GET() {
   const totalEnquiries = enquiries.length;
   const newEnquiries = enquiries.filter((e) => e.status === "New").length;
   const contactedEnquiries = enquiries.filter(
-    (e) => e.status === "Contacted" || e.status === "Interested" || e.status === "Follow-up"
+    (e) => e.status === "Contacted" || e.status === "Interested"
   ).length;
-  const closedEnquiries = enquiries.filter(
-    (e) => e.status === "Closed" || e.status === "Converted"
-  ).length;
+  const followUpEnquiries = enquiries.filter((e) => e.status === "Follow-up").length;
+  const convertedEnquiries = enquiries.filter((e) => e.status === "Converted").length;
+  const closedEnquiries = enquiries.filter((e) => e.status === "Closed").length;
+  const upcomingFollowUps = enquiries.filter((e) => Boolean(e.followUpDate)).slice(0, 6);
+
+  const serviceCounts: Record<string, number> = {};
+  const sourceCounts: Record<string, number> = {};
+  for (const e of enquiries) {
+    const srv = e.interestedService || "General";
+    serviceCounts[srv] = (serviceCounts[srv] ?? 0) + 1;
+    const src = e.source || "Website";
+    sourceCounts[src] = (sourceCounts[src] ?? 0) + 1;
+  }
 
   const tickets = supportRows.map((t) => ({
     ticketId: t.ticketId,
@@ -85,27 +101,51 @@ export async function GET() {
       totalEnquiries,
       newEnquiries,
       contactedEnquiries,
+      followUpEnquiries,
+      convertedEnquiries,
       closedEnquiries,
       registeredCustomers: customers.length,
       activeServices: services.filter((s) => s.active).length,
       totalServices: services.length,
       activeProducts: products.filter((p) => p.active).length,
       publishedPages: pages.filter((p) => p.status === "published").length,
-      totalLeads: 0,
-      activeLeads: 0,
-      totalFixes: 0,
-      openFixes: 0,
-      totalApplications: 0,
-      pendingApps: 0,
+      publishedBlogs: blogs.filter((b) => b.status === "published").length,
       openTickets: tickets.filter((t) => t.status !== "Resolved").length,
+    },
+    analytics: {
+      enquiriesByService: Object.entries(serviceCounts).map(([label, count]) => ({ label, count })),
+      enquiriesBySource: Object.entries(sourceCounts).map(([label, count]) => ({ label, count })),
     },
     enquiries,
     recentEnquiries: enquiries.slice(0, 6),
-    customers: isSuperAdmin ? customers : customers.slice(0, 25),
+    upcomingFollowUps,
+    customers,
     services,
     products,
+    banks: banks.map((b) => ({ ...b, updatedAt: formatDisplayDate(b.updatedAt) })),
     banners,
     pages,
+    blogs: blogs.map((b) => ({
+      id: b.id,
+      title: b.title,
+      slug: b.slug,
+      featuredImage: b.featuredImage,
+      author: b.author,
+      category: b.category,
+      excerpt: b.excerpt,
+      contentHtml: b.contentHtml,
+      status: b.status as "draft" | "published",
+      publishedAt: b.publishedAt ? formatDisplayDate(b.publishedAt) : "",
+      seo: {
+        metaTitle: b.metaTitle,
+        metaDescription: b.metaDescription,
+        canonicalUrl: b.canonicalUrl,
+        ogImage: b.ogImage,
+        noIndex: b.noIndex,
+      },
+      updatedAt: formatDisplayDate(b.updatedAt),
+    })),
+    faqs: faqs.map((f) => ({ ...f, updatedAt: formatDisplayDate(f.updatedAt) })),
     media,
     navigation,
     settings,
@@ -122,10 +162,6 @@ export async function GET() {
           createdAt: formatDisplayDate(s.createdAt),
         }))
       : [],
-    customerLeads: [],
-    fixes: [],
-    applications: [],
-    offers: [],
     tickets,
     auditLogs: isSuperAdmin ? auditLogs : [],
   });

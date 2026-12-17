@@ -146,6 +146,12 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     expect(verifyJson.response.mfaEnabled).toBe(true);
     expect(verifyJson.response.recoveryCodes).toHaveLength(8);
 
+    // Super Admin cannot disable mandatory MFA
+    const disableAttempt = await request.post("/api/admin/auth/mfa/disable", {
+      data: { password: superPass, code: validTotp },
+    });
+    expect(disableAttempt.status()).toBe(403);
+
     // Create STAFF user as Super Admin
     const createStaff = await request.post("/api/admin/staff", {
       data: {
@@ -199,5 +205,36 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
       }
     }
     expect(hitRateLimit).toBe(true);
+  });
+
+  test("6. Customer Email OTP cooldown, CSRF protection & portal isolation", async ({ request }) => {
+    // Unauthenticated customer portal access blocked
+    const unauthPortal = await request.get("/api/customer/portal");
+    expect(unauthPortal.status()).toBe(401);
+
+    // Cross-origin CSRF attempt rejected
+    const csrfBlocked = await request.post("/api/customer/auth/email/send-otp", {
+      headers: {
+        Origin: "https://attacker.invalid",
+        "Sec-Fetch-Site": "cross-site",
+      },
+      data: { email: "cust@example.com" },
+    });
+    expect(csrfBlocked.status()).toBe(403);
+
+    // Send Email OTP succeeds with generic response & 60s cooldown
+    const send1 = await request.post("/api/customer/auth/email/send-otp", {
+      data: { email: "e2e-cust@example.com" },
+    });
+    expect(send1.status()).toBe(200);
+    const sendJson = await send1.json();
+    expect(sendJson.response.sent).toBe(true);
+    expect(sendJson.response.cooldownSeconds).toBe(60);
+
+    // Immediate resend blocked by 60s cooldown
+    const send2 = await request.post("/api/customer/auth/email/send-otp", {
+      data: { email: "e2e-cust@example.com" },
+    });
+    expect(send2.status()).toBe(429);
   });
 });

@@ -47,7 +47,11 @@ export default defineConfig({
       MFA_ENCRYPTION_KEY:
         process.env.MFA_ENCRYPTION_KEY ||
         "test_mfa_key_0123456789abcdef0123456789abcdef0123",
+      OTP_HASH_SECRET:
+        process.env.OTP_HASH_SECRET ||
+        "test_otp_hmac_secret_0123456789abcdef0123456789abcdef",
       CHC_ENABLE_DEMO_MODE: "false",
+      CHC_TEST_EMAIL_ADAPTER: "true",
     },
   },
 });

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { generateSecureToken, sha256Hex } from "./crypto-mfa";
 import { ensureDatabaseReady, writeAuditLog } from "./db-store";
-import { getSiteUrl, isDemoModeEnabled, validateEnv } from "./env";
+import { getSiteUrl, validateEnv } from "./env";
 import { prisma } from "./prisma";
 import type { StaffRole } from "./types";
 
@@ -52,7 +52,32 @@ export function getCookieSecurityOptions(
 }
 
 /**
- * In-memory sliding window rate limiter for auth & public form endpoints.
+ * CSRF & Origin protection for state-changing requests.
+ */
+export function validateCsrfOrigin(request: NextRequest): boolean {
+  const secFetchSite = request.headers.get("sec-fetch-site");
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "same-site" && secFetchSite !== "none") {
+    return false;
+  }
+
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host;
+      const reqHost = request.headers.get("host") || request.nextUrl.host;
+      const siteHost = new URL(getSiteUrl()).host;
+      if (originHost !== reqHost && originHost !== siteHost) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Synchronous in-memory sliding window rate limiter (kept for unit testing & non-critical paths).
  */
 export function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   if (!globalThis.__chcRateBuckets) {
@@ -69,6 +94,40 @@ export function checkRateLimit(key: string, maxRequests: number, windowMs: numbe
   timestamps.push(now);
   globalThis.__chcRateBuckets.set(key, timestamps);
   return true;
+}
+
+/**
+ * Persistent SQLite-backed rate limiter so auth attempt counters survive server restarts.
+ */
+export async function checkPersistentRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<boolean> {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - windowMs);
+
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.rateLimitBucket.findUnique({ where: { key } });
+    if (!existing || existing.windowStart < cutoff) {
+      await tx.rateLimitBucket.upsert({
+        where: { key },
+        create: { key, count: 1, windowStart: now },
+        update: { count: 1, windowStart: now },
+      });
+      return true;
+    }
+
+    if (existing.count >= maxRequests) {
+      return false;
+    }
+
+    await tx.rateLimitBucket.update({
+      where: { key },
+      data: { count: { increment: 1 } },
+    });
+    return true;
+  });
 }
 
 export function resetRateLimitsForTest(): void {
@@ -145,17 +204,22 @@ export async function revokeSessionByToken(rawToken: string | undefined): Promis
   });
 }
 
-export async function revokeAllAdminSessions(adminUserId: string): Promise<void> {
+export async function revokeAllAdminSessions(
+  adminUserId: string,
+  exceptSessionId?: string
+): Promise<void> {
   await prisma.session.updateMany({
-    where: { adminUserId, actorType: "ADMIN", revokedAt: null },
+    where: {
+      adminUserId,
+      actorType: "ADMIN",
+      revokedAt: null,
+      ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}),
+    },
     data: { revokedAt: new Date() },
   });
 }
 
 export async function getSessionFromCookies() {
-  if (!isDemoModeEnabled()) {
-    return null;
-  }
   await ensureDatabaseReady();
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
@@ -186,8 +250,12 @@ export async function getSessionFromCookies() {
     sessionId: session.id,
     customerId: session.customer.id,
     visitId: session.visitId ?? "",
-    mobileNo: session.customer.mobileNo,
+    mobileNo: session.customer.mobileNo ?? "",
+    mobileVerified: session.customer.mobileVerified,
+    emailId: session.customer.emailId ?? "",
+    emailVerified: session.customer.emailVerified,
     displayName: session.customer.fullName,
+    authProvider: session.customer.authProvider,
     role: "USER" as const,
   };
 }

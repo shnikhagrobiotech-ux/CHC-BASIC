@@ -91,15 +91,39 @@ model AuditLog {
 }
 
 model PendingOtp {
-  id           String   @id @default(cuid())
-  visitorId    String   @unique
-  mobileNo     String
-  otpHash      String
-  attemptCount Int      @default(0)
-  expiresAt    DateTime
-  createdAt    DateTime @default(now())
+  id                String    @id @default(cuid())
+  visitorId         String    @unique
+  channel           String    @default("email") // email | mobile
+  email             String    @default("")
+  mobileNo          String    @default("")
+  otpHash           String
+  attemptCount      Int       @default(0)
+  resendAvailableAt DateTime  @default(now())
+  expiresAt         DateTime
+  usedAt            DateTime?
+  createdAt         DateTime  @default(now())
 
+  @@index([email, usedAt, expiresAt])
   @@index([mobileNo, expiresAt])
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int      @default(0)
+  windowStart DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model OAuthState {
+  id           String    @id @default(cuid())
+  state        String    @unique
+  codeVerifier String
+  redirectTo   String    @default("/myaccount/dashboard")
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([expiresAt])
 }
 
 // ============================================================================
@@ -109,13 +133,22 @@ model PendingOtp {
 model Customer {
   id             String   @id @default(cuid())
   fullName       String
-  mobileNo       String   @unique
-  emailId        String   @default("")
+  mobileNo       String?  @unique
+  mobileVerified Boolean  @default(false)
+  emailId        String?  @unique
+  emailVerified  Boolean  @default(false)
+  googleSub      String?  @unique
+  avatarUrl      String   @default("")
+  authProvider   String   @default("enquiry") // email_otp | google | enquiry
   city           String   @default("Gurugram")
   pincode        String   @default("")
   employmentType String   @default("Salaried")
   monthlyIncome  Int      @default(0)
-  source         String   @default("Enquiry") // Sign Up | Enquiry
+  prefEmail      Boolean  @default(true)
+  prefWhatsapp   Boolean  @default(true)
+  prefSms        Boolean  @default(false)
+  prefUpdates    Boolean  @default(true)
+  source         String   @default("Enquiry") // Sign Up | Email OTP | Google OAuth | Enquiry
   status         String   @default("Active")  // Active | Inactive
   registeredAt   DateTime @default(now())
   createdAt      DateTime @default(now())

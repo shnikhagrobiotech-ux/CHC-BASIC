@@ -1,5 +1,12 @@
 import { NextRequest } from "next/server";
-import { fail, getClientIp, ok, requireAdminFromCookies } from "@/lib/auth";
+import {
+  fail,
+  getClientIp,
+  ok,
+  requireAdminFromCookies,
+  revokeAllAdminSessions,
+  validateCsrfOrigin,
+} from "@/lib/auth";
 import {
   decryptMfaSecret,
   normalizeRecoveryCode,
@@ -11,6 +18,9 @@ import { prisma } from "@/lib/prisma";
 import { verifyPasswordScrypt } from "@/lib/seed-v1";
 
 export async function POST(request: NextRequest) {
+  if (!validateCsrfOrigin(request)) {
+    return fail("Cross-origin request rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  }
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
 
@@ -23,7 +33,17 @@ export async function POST(request: NextRequest) {
   const user = await prisma.adminUser.findUnique({
     where: { id: guard.session.adminUserId },
   });
-  if (!user || !verifyPasswordScrypt(password, user.passwordHash)) {
+  if (!user) {
+    return fail("Admin user not found.", 404);
+  }
+  if (user.role === "SUPER_ADMIN") {
+    return fail(
+      "MFA is mandatory for Super Admin accounts and cannot be disabled.",
+      403,
+      "SUPER_ADMIN_MFA_MANDATORY"
+    );
+  }
+  if (!verifyPasswordScrypt(password, user.passwordHash)) {
     return fail("Valid current password is required to disable MFA.", 401, "INVALID_PASSWORD");
   }
 
@@ -68,6 +88,8 @@ export async function POST(request: NextRequest) {
       },
     });
   });
+
+  await revokeAllAdminSessions(user.id, guard.session.sessionId);
 
   await writeAuditLog({
     actor: guard.session.displayName,

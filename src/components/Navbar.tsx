@@ -76,15 +76,16 @@ export default function Navbar({
   useEffect(() => {
     let mounted = true;
     const loadSession = () => {
-      fetch("/api/MSP/api/v1/myAccount/session")
+      fetch("/api/customer/auth/session")
         .then((r) => r.json())
         .then((data) => {
           if (!mounted) return;
           if (data?.response?.authenticated) {
+            const fullName = String(data.response.user?.fullName || "Customer");
             setSession({
               authenticated: true,
-              firstName: data.response.user?.firstName,
-              mobileNo: data.response.user?.mobileNo,
+              firstName: fullName.split(" ")[0],
+              mobileNo: data.response.user?.emailId || data.response.user?.mobileNo,
             });
           } else {
             setSession({ authenticated: false });
@@ -101,7 +102,7 @@ export default function Navbar({
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/SSOSP/api/v1/oauth/logout", { method: "POST" });
+    await fetch("/api/customer/auth/logout", { method: "POST" });
     setSession({ authenticated: false });
     window.dispatchEvent(new Event("chc-auth-changed"));
     setUserMenuOpen(false);

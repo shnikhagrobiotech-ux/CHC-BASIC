@@ -9,6 +9,26 @@ export function sha256Hex(value: string): string {
   return crypto.createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+/**
+ * Keyed HMAC-SHA256 for low-entropy 6-digit OTPs so offline dictionary cracking
+ * against leaked database rows is infeasible without OTP_HASH_SECRET.
+ */
+export function hmacOtpHex(otp: string, contextBinding = ""): string {
+  const { otpHashSecret } = validateEnv({ strict: false });
+  return crypto
+    .createHmac("sha256", otpHashSecret)
+    .update(`${contextBinding}:${otp.trim()}`, "utf8")
+    .digest("hex");
+}
+
+export function verifyOtpHmac(otp: string, storedHmac: string, contextBinding = ""): boolean {
+  const candidate = hmacOtpHex(otp, contextBinding);
+  const a = Buffer.from(candidate, "hex");
+  const b = Buffer.from(storedHmac, "hex");
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function generateSecureToken(prefix: string, byteLength = 32): string {
   return `${prefix}_${crypto.randomBytes(byteLength).toString("base64url")}`;
 }

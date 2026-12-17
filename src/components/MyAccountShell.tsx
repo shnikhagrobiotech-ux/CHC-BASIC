@@ -4,223 +4,145 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Building2,
-  ChevronDown,
-  ChevronRight,
-  FileText,
+  Bell,
   HelpCircle,
   LayoutDashboard,
+  Lock,
   LogOut,
-  Menu,
   User,
-  X,
 } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import LoginModal from "./LoginModal";
-import CustomerSupportWidget from "./CustomerSupportWidget";
+
+const PORTAL_LINKS = [
+  { href: "/myaccount/dashboard", label: "Overview & Enquiries", icon: LayoutDashboard },
+  { href: "/myaccount/profile", label: "My Profile", icon: User },
+  { href: "/myaccount/preferences", label: "Preferences", icon: Bell },
+  { href: "/myaccount/support", label: "Support Requests", icon: HelpCircle },
+];
 
 export default function MyAccountShell({
+  title,
+  subtitle,
   children,
 }: {
+  title: string;
+  subtitle?: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [authChecked, setAuthChecked] = useState(false);
-  const [authenticated, setAuthenticated] = useState(false);
-  const [supportOpen, setSupportOpen] = useState(
-    pathname.includes("/support") || pathname.includes("/preferences")
-  );
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authState, setAuthState] = useState<"loading" | "authed" | "anon">("loading");
+  const [loginOpen, setLoginOpen] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/MSP/api/v1/myAccount/session")
+  const checkSession = () => {
+    fetch("/api/customer/auth/session")
       .then((r) => r.json())
-      .then((data) => {
-        setAuthenticated(Boolean(data?.response?.authenticated));
-        setAuthChecked(true);
+      .then((d) => {
+        if (d?.response?.authenticated) {
+          setAuthState("authed");
+        } else {
+          setAuthState("anon");
+        }
       })
-      .catch(() => setAuthChecked(true));
-  }, [pathname]);
-
-  const handleLogout = async () => {
-    await fetch("/api/SSOSP/api/v1/oauth/logout", { method: "POST" });
-    router.push("/");
-    router.refresh();
+      .catch(() => setAuthState("anon"));
   };
 
-  const navItems = [
-    {
-      label: "Dashboard",
-      href: "/myaccount/dashboard",
-      icon: <LayoutDashboard className="w-4 h-4" strokeWidth={1.5} />,
-    },
-    {
-      label: "My Profile",
-      href: "/myaccount/profile",
-      icon: <User className="w-4 h-4" strokeWidth={1.5} />,
-    },
-    {
-      label: "Linked Accounts",
-      href: "/myaccount/linked-accounts",
-      icon: <Building2 className="w-4 h-4" strokeWidth={1.5} />,
-      tag: "Finvu AA",
-    },
-    {
-      label: "My Invoices",
-      href: "/myaccount/download-invoice",
-      icon: <FileText className="w-4 h-4" strokeWidth={1.5} />,
-    },
-  ];
+  useEffect(() => {
+    checkSession();
+    window.addEventListener("chc-auth-changed", checkSession);
+    return () => window.removeEventListener("chc-auth-changed", checkSession);
+  }, []);
 
-  const supportItems = [
-    { label: "FAQs", href: "/myaccount/support?tab=faqs" },
-    { label: "Submit a query", href: "/myaccount/support?tab=query" },
-    { label: "Contact us", href: "/myaccount/support?tab=contact" },
-    { label: "Communication preferences", href: "/myaccount/preferences" },
-  ];
+  const handleLogout = async () => {
+    await fetch("/api/customer/auth/logout", { method: "POST" });
+    setAuthState("anon");
+    window.dispatchEvent(new Event("chc-auth-changed"));
+    router.push("/");
+  };
 
-  const sidebarContent = (
-    <div className="bg-white rounded-xl border border-slate-900/[0.08] shadow-[0_1px_2px_rgba(17,24,39,0.05)] p-2.5 space-y-1">
-      {navItems.map((item) => {
-        const active = pathname === item.href;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={() => setMobileMenuOpen(false)}
-            className={`h-9 flex items-center justify-between px-2.5 rounded-lg text-[13px] transition-colors ${
-              active
-                ? "bg-[#ECEFF4] text-[#111827] font-medium"
-                : "text-[#4B5565] hover:bg-[#F5F7FA] hover:text-[#111827]"
-            }`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`w-4 flex justify-center shrink-0 ${active ? "text-[#0968D5]" : "text-[#525B6C]"}`}>
-                {item.icon}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {item.tag && (
-                <span className="text-[11px] font-mono text-[#0968D5]">{item.tag}</span>
-              )}
-              <ChevronRight className="w-3.5 h-3.5 text-[#525B6C]" strokeWidth={1.5} />
-            </div>
-          </Link>
-        );
-      })}
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F5F7FA]">
+      <Navbar onOpenLogin={() => setLoginOpen(true)} />
 
-      {/* Expandable Help & Support */}
-      <div className="pt-2">
-        <p className="px-2.5 pb-1 text-xs font-medium text-[#525B6C]">Support</p>
-        <button
-          onClick={() => setSupportOpen((v) => !v)}
-          className={`w-full h-9 flex items-center justify-between px-2.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
-            pathname.includes("/support") || pathname.includes("/preferences")
-              ? "bg-[#ECEFF4] text-[#111827] font-medium"
-              : "text-[#4B5565] hover:bg-[#F5F7FA] hover:text-[#111827]"
-          }`}
-        >
-          <div className="flex items-center gap-2.5">
-            <HelpCircle className="w-4 h-4 text-[#525B6C]" strokeWidth={1.5} />
-            <span>Help &amp; support</span>
+      <div className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 py-7 flex-1">
+        {authState === "loading" ? (
+          <div className="bg-white rounded-xl border border-slate-900/[0.08] p-12 flex flex-col items-center justify-center">
+            <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-[#0968D5] pb-spin" />
+            <p className="text-xs text-[#525B6C] mt-3">Loading customer portal...</p>
           </div>
-          <ChevronDown
-            className={`w-3.5 h-3.5 text-[#525B6C] transition-transform duration-150 ${
-              supportOpen ? "rotate-180" : ""
-            }`}
-            strokeWidth={1.5}
-          />
-        </button>
-        {supportOpen && (
-          <div className="mt-1 pl-7 space-y-0.5">
-            {supportItems.map((sub) => (
-              <Link
-                key={sub.label}
-                href={sub.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`block px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                  pathname === sub.href
-                    ? "text-[#0968D5] font-medium bg-[#F5F7FA]"
-                    : "text-[#4B5565] hover:text-[#111827] hover:bg-[#F5F7FA]"
-                }`}
-              >
-                {sub.label}
-              </Link>
-            ))}
+        ) : authState === "anon" ? (
+          <div className="max-w-lg mx-auto bg-white rounded-2xl border border-slate-900/[0.08] p-8 text-center shadow-[0_1px_2px_rgba(17,24,39,0.05)] mt-8">
+            <div className="w-10 h-10 rounded-lg bg-[#EFF6FF] text-[#0968D5] flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-5 h-5" strokeWidth={1.5} />
+            </div>
+            <h1 className="text-xl font-medium text-[#111827]">Sign in to your customer portal</h1>
+            <p className="text-xs text-[#4B5565] mt-2 mb-6 leading-relaxed">
+              Sign in with Email OTP or Google to track your submitted enquiries, update communication preferences, and view support replies.
+            </p>
+            <button
+              onClick={() => setLoginOpen(true)}
+              className="px-6 py-2.5 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white font-medium text-sm transition-colors cursor-pointer"
+            >
+              Sign in with Email / Google
+            </button>
+          </div>
+        ) : (
+          <div className="grid lg:grid-cols-12 gap-6 items-start">
+            <aside className="lg:col-span-3 bg-white rounded-xl border border-slate-900/[0.08] overflow-hidden shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+              <div className="bg-[#11141C] text-[#EEF0F5] px-5 py-4 border-b border-white/[0.08]">
+                <p className="text-xs text-[#A3A9B8] font-medium">Credit Help Center</p>
+                <p className="text-sm font-medium mt-0.5 text-white">Customer Portal</p>
+              </div>
+              <nav className="p-2 space-y-1">
+                {PORTAL_LINKS.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                        active
+                          ? "bg-[#EFF6FF] text-[#0968D5]"
+                          : "text-[#4B5565] hover:bg-[#F5F7FA] hover:text-[#111827]"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+                <button
+                  onClick={handleLogout}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer mt-2"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" strokeWidth={1.5} />
+                  <span>Logout</span>
+                </button>
+              </nav>
+            </aside>
+
+            <main className="lg:col-span-9 space-y-5">
+              <div className="bg-white rounded-xl border border-slate-900/[0.08] p-6 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
+                <h1 className="text-xl sm:text-2xl font-medium text-[#111827] tracking-[-0.015em]">
+                  {title}
+                </h1>
+                {subtitle && <p className="text-xs text-[#4B5565] mt-1">{subtitle}</p>}
+              </div>
+              {children}
+            </main>
           </div>
         )}
       </div>
 
-      <hr className="border-slate-900/[0.08] my-2" />
-
-      <button
-        onClick={handleLogout}
-        className="w-full h-9 flex items-center justify-between px-2.5 rounded-lg text-[13px] text-[#DC2626] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
-      >
-        <div className="flex items-center gap-2.5">
-          <LogOut className="w-4 h-4" strokeWidth={1.5} />
-          <span>Sign out</span>
-        </div>
-        <ChevronRight className="w-3.5 h-3.5 opacity-60" strokeWidth={1.5} />
-      </button>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen flex flex-col bg-[#F5F7FA]">
-      <Navbar />
-
-      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-6 pb-20 flex-1">
-        {/* Mobile Sidebar Toggle */}
-        <div className="lg:hidden mb-4 flex items-center justify-between">
-          <button
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-white border border-slate-900/[0.08] text-xs font-medium text-[#111827] cursor-pointer"
-          >
-            {mobileMenuOpen ? (
-              <X className="w-4 h-4" strokeWidth={1.5} />
-            ) : (
-              <Menu className="w-4 h-4" strokeWidth={1.5} />
-            )}
-            <span>Account menu</span>
-          </button>
-        </div>
-
-        <div className="grid lg:grid-cols-[248px_1fr] gap-6 items-start">
-          <aside className={`${mobileMenuOpen ? "block" : "hidden"} lg:block lg:sticky lg:top-20`}>
-            {sidebarContent}
-          </aside>
-
-          <main className="min-w-0">
-            {!authChecked ? (
-              <div className="bg-white rounded-xl border border-slate-900/[0.08] p-12 flex flex-col items-center justify-center">
-                <div className="w-8 h-8 rounded-full border-2 border-slate-200 border-t-[#0968D5] pb-spin" />
-                <p className="text-xs text-[#525B6C] mt-3">Loading session...</p>
-              </div>
-            ) : !authenticated ? (
-              <div className="bg-white rounded-xl border border-slate-900/[0.08] p-10 text-center">
-                <h2 className="text-lg font-medium text-[#111827]">Session required</h2>
-                <p className="text-xs text-[#4B5565] mt-1 mb-4">
-                  Verify with OTP to access your MyAccount credit ledger
-                </p>
-                <LoginModal
-                  open={true}
-                  onClose={() => router.push("/")}
-                  redirectTo={pathname}
-                />
-              </div>
-            ) : (
-              children
-            )}
-          </main>
-        </div>
-      </div>
-
       <Footer />
-      <CustomerSupportWidget />
+      <LoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        redirectTo={pathname || "/myaccount/dashboard"}
+      />
     </div>
   );
 }

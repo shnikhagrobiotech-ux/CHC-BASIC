@@ -1,13 +1,14 @@
 import { NextRequest } from "next/server";
 import {
   ADMIN_COOKIE_NAME,
-  checkRateLimit,
+  checkPersistentRateLimit,
   createDbSession,
   fail,
   getAdminSessionTtlMs,
   getClientIp,
   getCookieSecurityOptions,
   ok,
+  validateCsrfOrigin,
 } from "@/lib/auth";
 import {
   decryptMfaSecret,
@@ -25,8 +26,11 @@ const MAX_MFA_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
+  if (!validateCsrfOrigin(request)) {
+    return fail("Cross-origin request rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  }
   const clientIp = getClientIp(request);
-  if (!checkRateLimit(`admin-login:${clientIp}`, 15, 60_000)) {
+  if (!(await checkPersistentRateLimit(`admin-login:${clientIp}`, 15, 60_000))) {
     return fail(
       "Too many sign-in attempts. Please wait a minute before trying again.",
       429,

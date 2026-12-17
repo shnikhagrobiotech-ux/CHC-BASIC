@@ -118,7 +118,7 @@ export default function HomeClient({
   useEffect(() => {
     let mounted = true;
     const syncAuth = () => {
-      fetch("/api/MSP/api/v1/myAccount/session")
+      fetch("/api/customer/auth/session")
         .then((r) => r.json())
         .then((data) => {
           if (mounted) setAuthenticated(Boolean(data?.response?.authenticated));

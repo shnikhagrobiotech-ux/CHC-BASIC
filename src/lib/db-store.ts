@@ -809,8 +809,11 @@ export async function readCustomersFromDb(): Promise<CustomerRecord[]> {
   return rows.map((r) => ({
     id: r.id,
     fullName: r.fullName,
-    mobileNo: r.mobileNo,
-    emailId: r.emailId,
+    mobileNo: r.mobileNo ?? "",
+    emailId: r.emailId ?? "",
+    emailVerified: r.emailVerified,
+    mobileVerified: r.mobileVerified,
+    authProvider: r.authProvider,
     city: r.city,
     employmentType: r.employmentType as CustomerRecord["employmentType"],
     registeredAt: formatDisplayDate(r.registeredAt),

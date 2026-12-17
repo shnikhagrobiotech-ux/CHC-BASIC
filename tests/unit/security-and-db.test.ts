@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { checkRateLimit, resetRateLimitsForTest } from "@/lib/auth";
+import { NextRequest } from "next/server";
+import {
+  checkPersistentRateLimit,
+  checkRateLimit,
+  resetRateLimitsForTest,
+  validateCsrfOrigin,
+} from "@/lib/auth";
 import {
   buildTotpUri,
   decryptMfaSecret,
@@ -9,10 +15,13 @@ import {
   generateSecureToken,
   generateTotpCode,
   generateTotpSecret,
+  hmacOtpHex,
   normalizeRecoveryCode,
   sha256Hex,
+  verifyOtpHmac,
   verifyTotpCode,
 } from "@/lib/crypto-mfa";
+import { clearTestEmailOutbox, getTestEmailOutbox, sendOtpEmail } from "@/lib/email";
 import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { validateEnv } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
@@ -166,7 +175,7 @@ describe("Sanitization, Rate Limiting, Demo Isolation & Financial Math", () => {
   });
 });
 
-describe("Prisma SQLite Schema Integrity", () => {
+describe("Prisma SQLite Schema & Phase 1.1 Security Integrity", () => {
   it("can query core relational tables in SQLite", async () => {
     const [services, settings, sections] = await Promise.all([
       prisma.service.count(),
@@ -176,5 +185,56 @@ describe("Prisma SQLite Schema Integrity", () => {
     expect(services).toBeGreaterThanOrEqual(0);
     expect(settings).toBeGreaterThanOrEqual(0);
     expect(sections).toBeGreaterThanOrEqual(0);
+  });
+
+  it("hashes and verifies 6-digit OTPs with keyed HMAC-SHA256 bound to email", () => {
+    const email = "customer@example.com";
+    const otp = "492817";
+    const hmac = hmacOtpHex(otp, email);
+    expect(hmac).toHaveLength(64);
+    expect(hmac).not.toBe(sha256Hex(otp));
+    expect(verifyOtpHmac(otp, hmac, email)).toBe(true);
+    expect(verifyOtpHmac(otp, hmac, "other@example.com")).toBe(false);
+    expect(verifyOtpHmac("000000", hmac, email)).toBe(false);
+  });
+
+  it("persists rate limit counters in SQLite across calls", async () => {
+    const key = `vitest-persist:${Date.now()}`;
+    expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(true);
+    expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(true);
+    expect(await checkPersistentRateLimit(key, 2, 60_000)).toBe(false);
+    await prisma.rateLimitBucket.delete({ where: { key } });
+  });
+
+  it("validates CSRF origin and blocks cross-site requests", () => {
+    const sameOriginReq = new NextRequest("http://localhost:3010/api/enquiries", {
+      method: "POST",
+      headers: { host: "localhost:3010", origin: "http://localhost:3010" },
+    });
+    expect(validateCsrfOrigin(sameOriginReq)).toBe(true);
+
+    const crossSiteReq = new NextRequest("http://localhost:3010/api/enquiries", {
+      method: "POST",
+      headers: {
+        host: "localhost:3010",
+        origin: "https://evil.example.com",
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    expect(validateCsrfOrigin(crossSiteReq)).toBe(false);
+  });
+
+  it("delivers OTP via isolated test email adapter when RESEND_API_KEY is unset", async () => {
+    const prevKey = process.env.RESEND_API_KEY;
+    process.env.RESEND_API_KEY = "";
+    clearTestEmailOutbox();
+    const res = await sendOtpEmail({ to: "unit@example.com", otp: "135790" });
+    expect(res.delivered).toBe(true);
+    expect(res.provider).toBe("test_adapter");
+    const outbox = getTestEmailOutbox();
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].otp).toBe("135790");
+    clearTestEmailOutbox();
+    process.env.RESEND_API_KEY = prevKey;
   });
 });

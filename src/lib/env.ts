@@ -6,6 +6,11 @@ export interface ValidatedEnv {
   siteUrl: string;
   authSecret: string;
   mfaEncryptionKey: string;
+  otpHashSecret: string;
+  emailFrom: string;
+  resendApiKey: string;
+  googleClientId: string;
+  googleClientSecret: string;
   adminSessionTtlMs: number;
   customerSessionTtlMs: number;
   demoModeEnabled: boolean;
@@ -32,6 +37,16 @@ export function getSiteUrl(): string {
 
 export function isDemoModeEnabled(): boolean {
   return process.env.CHC_ENABLE_DEMO_MODE === "true";
+}
+
+export function isResendConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY?.trim());
+}
+
+export function isGoogleOAuthConfigured(): boolean {
+  return Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim()
+  );
 }
 
 export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
@@ -69,6 +84,11 @@ export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
     errors.push("MFA_ENCRYPTION_KEY must be at least 32 characters in production.");
   }
 
+  const otpHashSecret = process.env.OTP_HASH_SECRET?.trim() || "";
+  if (enforceStrict && otpHashSecret.length < 32) {
+    errors.push("OTP_HASH_SECRET must be at least 32 characters in production.");
+  }
+
   if (enforceStrict && process.env.CHC_ENABLE_DEMO_MODE === "true") {
     errors.push("CHC_ENABLE_DEMO_MODE must not be enabled in production.");
   }
@@ -87,6 +107,13 @@ export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
     authSecret: authSecret || "dev-only-ephemeral-auth-secret-do-not-use-in-prod",
     mfaEncryptionKey:
       mfaEncryptionKey || "dev-only-ephemeral-mfa-encryption-key-do-not-use-in-prod",
+    otpHashSecret:
+      otpHashSecret || "dev-only-ephemeral-otp-hmac-secret-do-not-use-in-prod",
+    emailFrom:
+      process.env.EMAIL_FROM?.trim() || "Credit Help Center <no-reply@credithelpcenter.in>",
+    resendApiKey: process.env.RESEND_API_KEY?.trim() || "",
+    googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || "",
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET?.trim() || "",
     adminSessionTtlMs: adminHours * 60 * 60 * 1000,
     customerSessionTtlMs: customerDays * 24 * 60 * 60 * 1000,
     demoModeEnabled: isDemoModeEnabled(),

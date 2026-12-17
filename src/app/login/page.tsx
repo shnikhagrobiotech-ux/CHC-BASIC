@@ -18,13 +18,13 @@ export default function LoginPage() {
         <div className="bg-white rounded-2xl border border-slate-900/[0.08] p-8 max-w-md w-full text-center shadow-[0_1px_2px_rgba(17,24,39,0.05)]">
           <h1 className="text-xl font-medium text-[#111827]">Credit Help Center sign in</h1>
           <p className="text-xs text-[#4B5565] mt-2 mb-5">
-            Verify with simulated mobile OTP to open your credit score dashboard
+            Sign in with Email OTP or Google to track your enquiries and support requests
           </p>
           <button
             onClick={() => setOpen(true)}
             className="w-full h-10 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-sm font-medium transition-colors cursor-pointer"
           >
-            Open OTP verification
+            Sign in with Email / Google
           </button>
           <p className="text-xs text-[#525B6C] mt-4">
             New customer?{" "}

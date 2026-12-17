@@ -1,5 +1,13 @@
 import { NextRequest } from "next/server";
-import { checkRateLimit, fail, getClientIp, ok, requireAdminFromCookies } from "@/lib/auth";
+import {
+  checkPersistentRateLimit,
+  fail,
+  getClientIp,
+  ok,
+  requireAdminFromCookies,
+  revokeAllAdminSessions,
+  validateCsrfOrigin,
+} from "@/lib/auth";
 import {
   decryptMfaSecret,
   generateRecoveryCodes,
@@ -9,11 +17,14 @@ import { writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function POST(request: NextRequest) {
+  if (!validateCsrfOrigin(request)) {
+    return fail("Cross-origin request rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  }
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
 
   const clientIp = getClientIp(request);
-  if (!checkRateLimit(`admin-mfa-verify:${guard.session.adminUserId}`, 10, 60_000)) {
+  if (!(await checkPersistentRateLimit(`admin-mfa-verify:${guard.session.adminUserId}`, 10, 60_000))) {
     return fail("Too many MFA verification attempts. Wait before retrying.", 429, "RATE_LIMITED");
   }
 
@@ -38,7 +49,9 @@ export async function POST(request: NextRequest) {
   });
 
   if (!verification.valid || verification.step === undefined) {
-    await writeAuditLog({
+    await revokeAllAdminSessions(user.id, guard.session.sessionId);
+
+  await writeAuditLog({
       actor: guard.session.displayName,
       adminUserId: guard.session.adminUserId,
       entityType: "Staff",
@@ -76,6 +89,8 @@ export async function POST(request: NextRequest) {
       },
     });
   });
+
+  await revokeAllAdminSessions(user.id, guard.session.sessionId);
 
   await writeAuditLog({
     actor: guard.session.displayName,

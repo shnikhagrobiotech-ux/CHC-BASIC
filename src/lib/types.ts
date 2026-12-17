@@ -46,10 +46,13 @@ export interface CustomerRecord {
   fullName: string;
   mobileNo: string;
   emailId: string;
+  emailVerified?: boolean;
+  mobileVerified?: boolean;
+  authProvider?: string;
   city: string;
   employmentType: "Salaried" | "Self-Employed Business" | "Self-Employed Professional";
   registeredAt: string;
-  source: "Sign Up" | "Enquiry" | "Seed Demo";
+  source: "Sign Up" | "Email OTP" | "Google OAuth" | "Enquiry" | "Seed Demo";
   status: "Active" | "Inactive";
 }
 

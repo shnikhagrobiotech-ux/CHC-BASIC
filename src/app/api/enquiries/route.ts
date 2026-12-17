@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
-import { checkRateLimit, fail, getClientIp, ok } from "@/lib/auth";
+import { checkPersistentRateLimit, fail, getClientIp, ok, validateCsrfOrigin } from "@/lib/auth";
 import { sha256Hex } from "@/lib/crypto-mfa";
 import { ensureDatabaseReady, formatDisplayDate, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
@@ -14,8 +14,11 @@ function stripHtmlAndControl(raw: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  if (!validateCsrfOrigin(request)) {
+    return fail("Cross-origin request rejected.", 403, "CSRF_ORIGIN_MISMATCH");
+  }
   const clientIp = getClientIp(request);
-  if (!checkRateLimit(`public-enquiry:${clientIp}`, 20, 60_000)) {
+  if (!(await checkPersistentRateLimit(`public-enquiry:${clientIp}`, 20, 60_000))) {
     return fail(
       "Too many enquiry submissions. Please wait a minute and try again.",
       429,

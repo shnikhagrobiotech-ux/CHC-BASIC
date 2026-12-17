@@ -463,7 +463,7 @@ export default function AdminDashboardPage() {
           return (
             <div key={grp.group}>
               {!sidebarCollapsed && (
-                <div className="px-2.5 pb-1 text-[11px] uppercase tracking-wider font-mono text-[#8B93A7]">
+                <div className="px-2.5 pb-1 text-xs font-medium text-[#8B93A7]">
                   {grp.group}
                 </div>
               )}
@@ -519,7 +519,7 @@ export default function AdminDashboardPage() {
     <div className={darkMode ? "dark" : ""}>
       <div className="min-h-screen flex bg-[#F5F7FA] dark:bg-[#0B0D14] text-[#111827] dark:text-[#EEF0F5] text-sm">
         <aside
-          className={`hidden lg:block shrink-0 bg-[#11141C] border-r border-white/[0.08] transition-all duration-200 ${
+          className={`hidden lg:block shrink-0 bg-[#11141C] border-r border-white/[0.08] transition-[width] duration-200 ${
             sidebarCollapsed ? "w-16" : "w-60"
           }`}
         >

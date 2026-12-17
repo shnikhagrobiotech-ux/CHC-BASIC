@@ -85,7 +85,7 @@ function StageVisual({ activeIdx }: { activeIdx: number }) {
           {STORY_STAGES.map((s, idx) => (
             <span
               key={s.step}
-              className={`h-1.5 rounded-full transition-all duration-200 ${
+              className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
                 idx === activeIdx ? "w-6 bg-[#0968D5]" : "w-1.5 bg-white/25"
               }`}
             />

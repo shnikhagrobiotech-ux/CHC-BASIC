@@ -161,7 +161,7 @@ export default function PromoShowcaseCarousel({
                 className="group min-w-[24px] min-h-[24px] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
               >
                 <span
-                  className={`block h-1.5 rounded-full transition-all duration-200 ${
+                  className={`block h-1.5 rounded-full transition-[width,background-color] duration-200 ${
                     i === safeIdx ? "w-7 bg-[#0968D5]" : "w-2 bg-white/30 group-hover:bg-white/55"
                   }`}
                 />

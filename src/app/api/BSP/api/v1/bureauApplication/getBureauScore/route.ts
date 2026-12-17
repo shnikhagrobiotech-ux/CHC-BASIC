@@ -1,9 +1,12 @@
+﻿import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { NextRequest } from "next/server";
 import { fail, getSessionFromCookies, ok } from "@/lib/auth";
 import { computeScoreBand, getDb, saveDb } from "@/lib/store";
 import type { BureauType } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
+  const demoBlocked = requireDemoModeOrBlock();
+  if (demoBlocked) return demoBlocked;
   const session = await getSessionFromCookies();
   if (!session) {
     return fail("pb-access-token is required", 401, "passAuthenticationException");

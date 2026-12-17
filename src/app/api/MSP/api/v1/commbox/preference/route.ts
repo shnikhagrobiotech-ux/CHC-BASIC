@@ -1,8 +1,11 @@
+﻿import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { NextRequest } from "next/server";
 import { fail, getSessionFromCookies, ok } from "@/lib/auth";
 import { getDb, saveDb } from "@/lib/store";
 
 export async function GET() {
+  const demoBlocked = requireDemoModeOrBlock();
+  if (demoBlocked) return demoBlocked;
   const session = await getSessionFromCookies();
   if (!session) {
     return fail("pb-access-token is required", 401, "passAuthenticationException");
@@ -12,6 +15,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const demoBlocked = requireDemoModeOrBlock();
+  if (demoBlocked) return demoBlocked;
   const session = await getSessionFromCookies();
   if (!session) {
     return fail("pb-access-token is required", 401, "passAuthenticationException");

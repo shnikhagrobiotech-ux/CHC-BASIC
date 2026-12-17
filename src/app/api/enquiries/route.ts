@@ -1,11 +1,20 @@
+import crypto from "node:crypto";
 import { NextRequest } from "next/server";
-import { checkRateLimit, fail, ok } from "@/lib/auth";
-import { appendAuditLog, getDb, saveDb } from "@/lib/store";
-import type { EnquiryRecord } from "@/lib/types";
+import { checkRateLimit, fail, getClientIp, ok } from "@/lib/auth";
+import { sha256Hex } from "@/lib/crypto-mfa";
+import { ensureDatabaseReady, formatDisplayDate, writeAuditLog } from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
+
+function stripHtmlAndControl(raw: string): string {
+  return raw
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export async function POST(request: NextRequest) {
-  const clientIp =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const clientIp = getClientIp(request);
   if (!checkRateLimit(`public-enquiry:${clientIp}`, 20, 60_000)) {
     return fail(
       "Too many enquiry submissions. Please wait a minute and try again.",
@@ -17,6 +26,14 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") {
     return fail("Invalid enquiry request.", 400);
+  }
+
+  // Honeypot spam protection: real users never fill hidden "website" / "companyUrl" trap fields
+  if (
+    (typeof body.website === "string" && body.website.trim().length > 0) ||
+    (typeof body.honeypot === "string" && body.honeypot.trim().length > 0)
+  ) {
+    return fail("Spam submission rejected.", 400, "SPAM_REJECTED");
   }
 
   // Enforce V1 privacy restriction: reject sensitive document fields in public enquiry payloads
@@ -33,15 +50,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const fullName = String(body.fullName ?? "").trim();
+  const fullName = stripHtmlAndControl(String(body.fullName ?? "")).slice(0, 100);
   const mobileNo = String(body.mobileNo ?? "").replace(/\D/g, "");
-  const email = String(body.email ?? "").trim();
-  const city = String(body.city ?? "").trim() || "Gurugram";
+  const email = stripHtmlAndControl(String(body.email ?? "")).slice(0, 120);
+  const city = stripHtmlAndControl(String(body.city ?? "")).slice(0, 60) || "Gurugram";
   const interestedService =
-    String(body.interestedService ?? "General Enquiry").trim() || "General Enquiry";
-  const message = String(body.message ?? "").trim().slice(0, 600);
+    stripHtmlAndControl(String(body.interestedService ?? "General Enquiry")).slice(0, 100) ||
+    "General Enquiry";
+  const message = stripHtmlAndControl(String(body.message ?? "")).slice(0, 600);
   const consent = Boolean(body.consent);
-  const source = String(body.source ?? "Website Enquiry Form").trim().slice(0, 80);
+  const sourcePage = stripHtmlAndControl(String(body.source ?? "Website Enquiry Form")).slice(0, 120);
+  const referrer = stripHtmlAndControl(
+    String(body.referrer ?? request.headers.get("referer") ?? "")
+  ).slice(0, 200);
+  const utmSource = stripHtmlAndControl(String(body.utmSource ?? "")).slice(0, 80);
+  const utmMedium = stripHtmlAndControl(String(body.utmMedium ?? "")).slice(0, 80);
+  const utmCampaign = stripHtmlAndControl(String(body.utmCampaign ?? "")).slice(0, 80);
+  const utmTerm = stripHtmlAndControl(String(body.utmTerm ?? "")).slice(0, 80);
+  const utmContent = stripHtmlAndControl(String(body.utmContent ?? "")).slice(0, 80);
 
   if (fullName.length < 2) {
     return fail("Please enter your full name.", 400, "INVALID_NAME");
@@ -49,68 +75,108 @@ export async function POST(request: NextRequest) {
   if (mobileNo.length !== 10) {
     return fail("Please enter a valid 10-digit mobile number.", 400, "INVALID_MOBILE");
   }
-  if (!email.includes("@") || !email.includes(".")) {
+  if (email && (!email.includes("@") || !email.includes("."))) {
     return fail("Please enter a valid email address.", 400, "INVALID_EMAIL");
   }
   if (!consent) {
     return fail("Consent to contact you regarding your enquiry is required.", 400, "CONSENT_REQUIRED");
   }
 
-  const db = getDb();
-  const nowStr = new Date().toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-  const referenceNo = `CHCENQ-${Math.floor(1000 + Math.random() * 8999)}`;
+  await ensureDatabaseReady();
 
-  const enquiry: EnquiryRecord = {
-    id: `ENQ-${Math.floor(600 + Math.random() * 399)}`,
-    referenceNo,
-    fullName,
-    mobileNo,
-    email,
-    city,
-    interestedService,
-    message,
-    consent: true,
-    source,
-    status: "New",
-    followUpDate: "",
-    internalNotes: "",
-    assignedStaff: "Unassigned",
-    createdAt: nowStr,
-    updatedAt: nowStr,
-  };
-
-  db.enquiries.unshift(enquiry);
-
-  // Also ensure customer appears in Registered / Known Customers if not already present
-  if (!db.customers.some((c) => c.mobileNo === mobileNo)) {
-    db.customers.unshift({
-      id: `cust_enq_${Math.floor(1000 + Math.random() * 8999)}`,
-      fullName,
+  // Duplicate submission protection: reject identical mobile + service within 10 minutes
+  const submissionHash = sha256Hex(`${mobileNo}:${interestedService.toLowerCase()}`);
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+  const duplicate = await prisma.enquiry.findFirst({
+    where: {
       mobileNo,
-      emailId: email,
-      city,
-      employmentType: "Salaried",
-      registeredAt: nowStr,
-      source: "Enquiry",
-      status: "Active",
-    });
+      submissionHash,
+      createdAt: { gte: tenMinutesAgo },
+    },
+  });
+  if (duplicate) {
+    return fail(
+      `An enquiry for ${interestedService} with reference ${duplicate.referenceNo} was already submitted recently.`,
+      409,
+      "DUPLICATE_ENQUIRY"
+    );
   }
 
-  appendAuditLog(db, {
+  const referenceNo = `CHCENQ-${crypto.randomInt(10000, 99999)}`;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const customer = await tx.customer.upsert({
+      where: { mobileNo },
+      create: {
+        fullName,
+        mobileNo,
+        emailId: email,
+        city,
+        source: "Enquiry",
+        status: "Active",
+      },
+      update: {
+        fullName,
+        ...(email ? { emailId: email } : {}),
+        city,
+      },
+    });
+
+    const enquiry = await tx.enquiry.create({
+      data: {
+        referenceNo,
+        customerId: customer.id,
+        fullName,
+        mobileNo,
+        email,
+        city,
+        interestedService,
+        message,
+        consent: true,
+        sourcePage,
+        referrer,
+        utmSource,
+        utmMedium,
+        utmCampaign,
+        utmTerm,
+        utmContent,
+        status: "New",
+        assignedStaff: "Unassigned",
+        submissionHash,
+      },
+    });
+
+    return enquiry;
+  });
+
+  await writeAuditLog({
     actor: "Public Visitor",
     entityType: "Enquiry",
-    entityId: enquiry.referenceNo,
+    entityId: result.referenceNo,
     action: "Enquiry Submitted",
-    summary: `${fullName} (${city}) enquired about ${interestedService} via ${source}.`,
+    summary: `${fullName} (${city}) enquired about ${interestedService} via ${sourcePage}.`,
+    ipAddress: clientIp,
   });
-  saveDb(db);
 
   return ok({
-    enquiry,
+    enquiry: {
+      id: result.id,
+      referenceNo: result.referenceNo,
+      fullName: result.fullName,
+      mobileNo: result.mobileNo,
+      email: result.email,
+      city: result.city,
+      interestedService: result.interestedService,
+      message: result.message,
+      consent: result.consent,
+      source: result.sourcePage,
+      status: result.status,
+      followUpDate: result.followUpDate,
+      internalNotes: result.internalNotes,
+      assignedStaff: result.assignedStaff,
+      createdAt: formatDisplayDate(result.createdAt),
+      updatedAt: formatDisplayDate(result.updatedAt),
+    },
     message: "Your callback enquiry has been submitted.",
   });
 }

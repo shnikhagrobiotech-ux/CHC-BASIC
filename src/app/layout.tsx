@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { getSiteUrl } from "@/lib/env";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getSiteUrl()),
   title: "Credit Help Center – Compare Cards, Loans & Check Credit Score Online",
   description:
     "Credit Help Center — Compare credit cards, personal loans, home loans, check free multi-bureau credit score, and manage your MyAccount dashboard.",

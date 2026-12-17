@@ -1,0 +1,94 @@
+const LOCAL_DEV_FALLBACK_URL = "http://localhost:3010";
+
+export interface ValidatedEnv {
+  nodeEnv: string;
+  databaseUrl: string;
+  siteUrl: string;
+  authSecret: string;
+  mfaEncryptionKey: string;
+  adminSessionTtlMs: number;
+  customerSessionTtlMs: number;
+  demoModeEnabled: boolean;
+}
+
+function isNextBuildPhase(): boolean {
+  return process.env.NEXT_PHASE === "phase-production-build";
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+export function getSiteUrl(): string {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (!raw) return LOCAL_DEV_FALLBACK_URL;
+  try {
+    return new URL(raw).toString().replace(/\/$/, "");
+  } catch {
+    return LOCAL_DEV_FALLBACK_URL;
+  }
+}
+
+export function isDemoModeEnabled(): boolean {
+  return process.env.CHC_ENABLE_DEMO_MODE === "true";
+}
+
+export function validateEnv(options: { strict?: boolean } = {}): ValidatedEnv {
+  const nodeEnv = process.env.NODE_ENV || "development";
+  const enforceStrict =
+    options.strict ?? (nodeEnv === "production" && !isNextBuildPhase());
+
+  const errors: string[] = [];
+
+  const databaseUrl = process.env.DATABASE_URL?.trim() || "";
+  if (!databaseUrl && enforceStrict) {
+    errors.push("DATABASE_URL is required in production.");
+  }
+
+  const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "";
+  if (!rawSiteUrl) {
+    if (enforceStrict) {
+      errors.push("NEXT_PUBLIC_SITE_URL is required in production.");
+    }
+  } else {
+    try {
+      new URL(rawSiteUrl);
+    } catch {
+      errors.push("NEXT_PUBLIC_SITE_URL must be a valid URL (e.g. https://credithelpcenter.in).");
+    }
+  }
+
+  const authSecret = process.env.AUTH_SECRET?.trim() || "";
+  if (enforceStrict && authSecret.length < 32) {
+    errors.push("AUTH_SECRET must be at least 32 characters in production.");
+  }
+
+  const mfaEncryptionKey = process.env.MFA_ENCRYPTION_KEY?.trim() || "";
+  if (enforceStrict && mfaEncryptionKey.length < 32) {
+    errors.push("MFA_ENCRYPTION_KEY must be at least 32 characters in production.");
+  }
+
+  if (enforceStrict && process.env.CHC_ENABLE_DEMO_MODE === "true") {
+    errors.push("CHC_ENABLE_DEMO_MODE must not be enabled in production.");
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`[CHC-BASIC Environment Error] ${errors.join(" ")}`);
+  }
+
+  const adminHours = parsePositiveInt(process.env.ADMIN_SESSION_TTL_HOURS, 8);
+  const customerDays = parsePositiveInt(process.env.CUSTOMER_SESSION_TTL_DAYS, 7);
+
+  return {
+    nodeEnv,
+    databaseUrl: databaseUrl || "file:./chc.db",
+    siteUrl: getSiteUrl(),
+    authSecret: authSecret || "dev-only-ephemeral-auth-secret-do-not-use-in-prod",
+    mfaEncryptionKey:
+      mfaEncryptionKey || "dev-only-ephemeral-mfa-encryption-key-do-not-use-in-prod",
+    adminSessionTtlMs: adminHours * 60 * 60 * 1000,
+    customerSessionTtlMs: customerDays * 24 * 60 * 60 * 1000,
+    demoModeEnabled: isDemoModeEnabled(),
+  };
+}

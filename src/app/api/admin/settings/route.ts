@@ -1,12 +1,13 @@
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { appendAuditLog, getDb, saveDb } from "@/lib/store";
+import { readSettingsFromDb, writeAuditLog } from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
 
 export async function GET() {
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
-  const db = getDb();
-  return ok({ settings: db.settings });
+  const settings = await readSettingsFromDb();
+  return ok({ settings });
 }
 
 export async function PUT(request: NextRequest) {
@@ -20,23 +21,37 @@ export async function PUT(request: NextRequest) {
     return fail("Valid settings payload with websiteName is required.", 400);
   }
 
-  const db = getDb();
-  db.settings = {
-    ...db.settings,
-    ...nextSettings,
-    socialLinks: {
-      ...db.settings.socialLinks,
-      ...(nextSettings.socialLinks ?? {}),
+  const current = await readSettingsFromDb();
+  await prisma.websiteSetting.update({
+    where: { id: "default" },
+    data: {
+      websiteName: String(nextSettings.websiteName).trim(),
+      tagline: String(nextSettings.tagline ?? current.tagline).trim(),
+      logoUrl: String(nextSettings.logoUrl ?? current.logoUrl).trim(),
+      faviconUrl: String(nextSettings.faviconUrl ?? current.faviconUrl).trim(),
+      businessAddress: String(nextSettings.businessAddress ?? current.businessAddress).trim(),
+      contactNumber: String(nextSettings.contactNumber ?? current.contactNumber).trim(),
+      whatsappNumber: String(nextSettings.whatsappNumber ?? current.whatsappNumber).trim(),
+      supportEmail: String(nextSettings.supportEmail ?? current.supportEmail).trim(),
+      businessHours: String(nextSettings.businessHours ?? current.businessHours).trim(),
+      linkedinUrl: String(nextSettings.socialLinks?.linkedin ?? current.socialLinks.linkedin).trim(),
+      twitterUrl: String(nextSettings.socialLinks?.twitter ?? current.socialLinks.twitter).trim(),
+      instagramUrl: String(nextSettings.socialLinks?.instagram ?? current.socialLinks.instagram).trim(),
+      footerCopyright: String(nextSettings.footerCopyright ?? current.footerCopyright).trim(),
+      brandPrimaryColor: String(nextSettings.brandPrimaryColor ?? current.brandPrimaryColor).trim(),
+      darkSurfaceColor: String(nextSettings.darkSurfaceColor ?? current.darkSurfaceColor).trim(),
     },
-  };
+  });
 
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "Super Admin",
+  const updated = await readSettingsFromDb();
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "Settings",
     entityId: "general",
     action: "Updated General Settings",
-    summary: `Updated website settings (${db.settings.websiteName}).`,
+    summary: `Updated website settings (${updated.websiteName}).`,
   });
-  saveDb(db);
-  return ok({ settings: db.settings });
+
+  return ok({ settings: updated });
 }

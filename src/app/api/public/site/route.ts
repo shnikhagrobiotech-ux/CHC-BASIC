@@ -9,5 +9,5 @@ export async function GET(request: NextRequest) {
     const adminSession = await getAdminSessionFromCookies();
     allowPreview = Boolean(adminSession);
   }
-  return ok(getPublicSitePayload(allowPreview));
+  return ok(await getPublicSitePayload(allowPreview));
 }

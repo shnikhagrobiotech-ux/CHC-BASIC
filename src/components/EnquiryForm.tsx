@@ -30,6 +30,7 @@ export default function EnquiryForm({
   const [interestedService, setInterestedService] = useState(defaultService);
   const [message, setMessage] = useState("");
   const [consent, setConsent] = useState(true);
+  const [website, setWebsite] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submittedRef, setSubmittedRef] = useState("");
@@ -43,6 +44,8 @@ export default function EnquiryForm({
     setError("");
     setLoading(true);
     try {
+      const searchParams =
+        typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
       const res = await fetch("/api/enquiries", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -54,7 +57,14 @@ export default function EnquiryForm({
           interestedService,
           message,
           consent,
-          source,
+          source: typeof window !== "undefined" ? window.location.pathname || source : source,
+          referrer: typeof document !== "undefined" ? document.referrer : "",
+          utmSource: searchParams?.get("utm_source") ?? "",
+          utmMedium: searchParams?.get("utm_medium") ?? "",
+          utmCampaign: searchParams?.get("utm_campaign") ?? "",
+          utmTerm: searchParams?.get("utm_term") ?? "",
+          utmContent: searchParams?.get("utm_content") ?? "",
+          website,
         }),
       });
       const data = await res.json();
@@ -134,14 +144,15 @@ export default function EnquiryForm({
         </div>
 
         <div>
-          <label className="block font-medium text-[#111827] mb-1">Email address</label>
+          <label className="block font-medium text-[#111827] mb-1">
+            Email address <span className="text-[#525B6C] font-normal">(optional)</span>
+          </label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@example.in"
             className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm text-[#111827] outline-none focus:border-[#0968D5]"
-            required
           />
         </div>
 
@@ -184,6 +195,18 @@ export default function EnquiryForm({
             className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm text-[#111827] outline-none focus:border-[#0968D5]"
           />
         </div>
+      </div>
+
+      <div className="sr-only" aria-hidden="true">
+        <label htmlFor="chc_website_trap">Website</label>
+        <input
+          id="chc_website_trap"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={website}
+          onChange={(e) => setWebsite(e.target.value)}
+        />
       </div>
 
       <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F5F7FA] border border-slate-900/[0.08] cursor-pointer">

@@ -3,7 +3,7 @@ import CmsPublicPageView from "@/components/CmsPublicPageView";
 import { getPublicSitePayload } from "@/lib/public-site";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { pages } = getPublicSitePayload(false);
+  const { pages } = await getPublicSitePayload(false);
   const page = pages.find((p) => p.slug === "about");
   return {
     title: page?.seo.metaTitle || "About Us | Credit Help Center",

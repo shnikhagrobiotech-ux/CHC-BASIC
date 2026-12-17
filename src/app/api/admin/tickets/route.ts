@@ -1,12 +1,35 @@
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { appendAuditLog, getDb, saveDb } from "@/lib/store";
+import { formatDisplayDate, writeAuditLog } from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
+
+function mapTicket(t: {
+  ticketId: string;
+  category: string;
+  subject: string;
+  message: string;
+  status: string;
+  adminReply: string;
+  updatedAt: Date;
+  createdAt: Date;
+}) {
+  return {
+    ticketId: t.ticketId,
+    category: t.category,
+    subject: t.subject,
+    message: t.message,
+    status: t.status as "Open" | "In Review" | "Resolved",
+    adminReply: t.adminReply || undefined,
+    updatedAt: formatDisplayDate(t.updatedAt),
+    createdAt: formatDisplayDate(t.createdAt),
+  };
+}
 
 export async function GET() {
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
-  const db = getDb();
-  return ok({ tickets: db.tickets });
+  const rows = await prisma.supportRequest.findMany({ orderBy: { createdAt: "desc" } });
+  return ok({ tickets: rows.map(mapTicket) });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -15,29 +38,33 @@ export async function PATCH(request: NextRequest) {
 
   const body = await request.json().catch(() => null);
   const ticketId = String(body?.ticketId ?? "");
-  const db = getDb();
-  const idx = db.tickets.findIndex((t) => t.ticketId === ticketId);
-  if (idx === -1) {
+  const current = await prisma.supportRequest.findUnique({ where: { ticketId } });
+  if (!current) {
     return fail("Support ticket not found.", 404);
   }
 
-  const current = db.tickets[idx];
-  const nextStatus = body?.status ?? current.status;
-  db.tickets[idx] = {
-    ...current,
-    status: nextStatus,
-    adminReply:
-      typeof body?.adminReply === "string" ? body.adminReply : current.adminReply,
-    updatedAt: "16 Dec 2026",
-  };
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "CreditOps Admin",
+  const nextStatus = ["Open", "In Review", "Resolved"].includes(body?.status)
+    ? body.status
+    : current.status;
+
+  const updated = await prisma.supportRequest.update({
+    where: { ticketId },
+    data: {
+      status: nextStatus,
+      adminReply:
+        typeof body?.adminReply === "string" ? body.adminReply : current.adminReply,
+    },
+  });
+
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "Support",
     entityId: ticketId,
     action: "Updated Ticket",
     summary: `${current.subject}: ${current.status} -> ${nextStatus}.`,
   });
-  saveDb(db);
 
-  return ok({ ticket: db.tickets[idx], tickets: db.tickets });
+  const rows = await prisma.supportRequest.findMany({ orderBy: { createdAt: "desc" } });
+  return ok({ ticket: mapTicket(updated), tickets: rows.map(mapTicket) });
 }

@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import HomeClient from "@/components/home/HomeClient";
 import { getAdminSessionFromCookies } from "@/lib/auth";
-import { getPublicSitePayload } from "@/lib/public-site";
+import { getPublicSitePayload, getStaticFallbackPublicPayload } from "@/lib/public-site";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { homepage } = getPublicSitePayload(false);
+  const { homepage } = await getPublicSitePayload(false);
   return {
     title: homepage.seo.metaTitle,
     description: homepage.seo.metaDescription,
@@ -28,7 +28,7 @@ async function DynamicHomeLoader({
   const params = await searchParams;
   const wantsPreview = params?.preview === "1";
   const adminSession = wantsPreview ? await getAdminSessionFromCookies() : null;
-  const payload = getPublicSitePayload(Boolean(adminSession));
+  const payload = await getPublicSitePayload(Boolean(adminSession));
 
   return (
     <HomeClient
@@ -48,7 +48,7 @@ export default function HomePage({
 }: {
   searchParams: Promise<{ preview?: string }>;
 }) {
-  const fallbackPayload = getPublicSitePayload(false);
+  const fallbackPayload = getStaticFallbackPublicPayload();
 
   return (
     <Suspense

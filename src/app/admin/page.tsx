@@ -35,6 +35,7 @@ import type {
   SupportTicket,
   UserRole,
 } from "@/lib/types";
+import AdminMfaModal from "@/components/AdminMfaModal";
 
 type AdminTab = "leads" | "fixes" | "applications" | "support" | "audit";
 
@@ -116,6 +117,7 @@ export default function AdminDashboardPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [loadingData, setLoadingData] = useState(false);
   const [toast, setToast] = useState("");
+  const [mfaModalOpen, setMfaModalOpen] = useState(false);
 
   const [metrics, setMetrics] = useState<OverviewMetrics>({
     totalLeads: 0,
@@ -704,6 +706,13 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
               <div className="flex items-center gap-2.5">
+                <button
+                  onClick={() => setMfaModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-[#1A1E28] hover:bg-[#232836] border border-white/[0.08] text-xs font-medium cursor-pointer transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#4CC38A]" strokeWidth={1.5} />
+                  <span>MFA Security</span>
+                </button>
                 <button
                   onClick={fetchOverview}
                   disabled={loadingData}
@@ -1954,6 +1963,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+      <AdminMfaModal open={mfaModalOpen} onClose={() => setMfaModalOpen(false)} />
     </div>
   );
 }

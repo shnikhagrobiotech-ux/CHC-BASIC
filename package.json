@@ -6,23 +6,35 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:push": "prisma db push",
+    "db:migrate:json": "tsx scripts/migrate-json-to-sqlite.ts",
+    "db:backup": "tsx scripts/backup-db.ts"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "framer-motion": "^15.0.3",
     "lucide-react": "^1.93.0",
     "next": "16.5.2",
+    "prisma": "^6.19.3",
+    "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10",
+    "eslint": "^9.39.5",
     "eslint-config-next": "16.5.2",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

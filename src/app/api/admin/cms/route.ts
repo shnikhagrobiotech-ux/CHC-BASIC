@@ -1,12 +1,19 @@
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { appendAuditLog, getDb, saveDb } from "@/lib/store";
+import {
+  publishHomepageContentToDb,
+  readHomepageStateFromDb,
+  saveHomepageDraftToDb,
+  writeAuditLog,
+} from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
+import type { HomepageContent } from "@/lib/types";
 
 export async function GET() {
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
-  const db = getDb();
-  return ok({ cmsHomepage: db.cmsHomepage });
+  const cmsHomepage = await readHomepageStateFromDb();
+  return ok({ cmsHomepage });
 }
 
 export async function PUT(request: NextRequest) {
@@ -19,30 +26,25 @@ export async function PUT(request: NextRequest) {
     return fail("Valid draft homepage payload with a hero title is required.", 400);
   }
 
-  const db = getDb();
-  const nowStr = new Date().toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
-  db.cmsHomepage.draft = {
-    ...db.cmsHomepage.draft,
+  const current = await readHomepageStateFromDb();
+  const nextDraft: HomepageContent = {
+    ...current.draft,
     ...draft,
-    updatedAt: nowStr,
+    updatedAt: new Date().toLocaleString("en-IN"),
   };
 
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "Admin",
+  await saveHomepageDraftToDb(nextDraft);
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "CMS",
     entityId: "homepage-draft",
     action: "Saved CMS Draft",
-    summary: `Updated homepage draft ("${String(db.cmsHomepage.draft.heroTitle).slice(0, 48)}").`,
+    summary: `Updated homepage draft ("${String(nextDraft.heroTitle).slice(0, 48)}").`,
   });
-  saveDb(db);
-  return ok({ cmsHomepage: db.cmsHomepage });
+
+  const cmsHomepage = await readHomepageStateFromDb();
+  return ok({ cmsHomepage });
 }
 
 export async function POST(request: NextRequest) {
@@ -51,60 +53,54 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json().catch(() => null);
   const action = String(body?.action ?? "");
-  const db = getDb();
-  const actor = guard.session.displayName ?? "Admin";
-  const nowStr = new Date().toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const actor = guard.session.displayName;
+  const current = await readHomepageStateFromDb();
 
   if (action === "publish") {
-    const nextContent = body?.draft
-      ? { ...db.cmsHomepage.draft, ...body.draft, updatedAt: nowStr }
-      : { ...db.cmsHomepage.draft, updatedAt: nowStr };
+    const nextContent: HomepageContent = body?.draft
+      ? { ...current.draft, ...body.draft, updatedAt: new Date().toLocaleString("en-IN") }
+      : { ...current.draft, updatedAt: new Date().toLocaleString("en-IN") };
 
-    db.cmsHomepage.draft = structuredClone(nextContent);
-    db.cmsHomepage.published = structuredClone(nextContent);
-    db.cmsHomepage.revisions.unshift({
-      id: `REV-${Math.floor(1000 + Math.random() * 8999)}`,
-      savedAt: nowStr,
+    await publishHomepageContentToDb(
+      nextContent,
       actor,
-      summary: String(body?.summary ?? "Published homepage updates").trim(),
-      snapshot: structuredClone(nextContent),
-    });
-    db.cmsHomepage.revisions = db.cmsHomepage.revisions.slice(0, 20);
+      String(body?.summary ?? "Published homepage updates").trim()
+    );
 
-    appendAuditLog(db, {
+    await writeAuditLog({
       actor,
+      adminUserId: guard.session.adminUserId,
       entityType: "CMS",
       entityId: "homepage",
       action: "Published Homepage",
       summary: `Published live homepage ("${nextContent.heroTitle.slice(0, 48)}").`,
     });
-    saveDb(db);
-    return ok({ cmsHomepage: db.cmsHomepage });
+
+    const cmsHomepage = await readHomepageStateFromDb();
+    return ok({ cmsHomepage });
   }
 
   if (action === "rollback") {
     const revisionId = String(body?.revisionId ?? "");
-    const rev = db.cmsHomepage.revisions.find((r) => r.id === revisionId);
+    const rev = await prisma.homepageRevision.findUnique({ where: { id: revisionId } });
     if (!rev) {
       return fail("Revision not found.", 404);
     }
-    db.cmsHomepage.draft = structuredClone(rev.snapshot);
-    db.cmsHomepage.published = structuredClone(rev.snapshot);
-    appendAuditLog(db, {
+
+    const snapshot = JSON.parse(rev.snapshotJson) as HomepageContent;
+    await publishHomepageContentToDb(snapshot, actor, `Rollback to ${revisionId}`);
+
+    await writeAuditLog({
       actor,
+      adminUserId: guard.session.adminUserId,
       entityType: "CMS",
       entityId: revisionId,
       action: "Rolled Back Homepage",
-      summary: `Restored homepage revision ${revisionId} (${rev.savedAt}).`,
+      summary: `Restored homepage revision ${revisionId}.`,
     });
-    saveDb(db);
-    return ok({ cmsHomepage: db.cmsHomepage });
+
+    const cmsHomepage = await readHomepageStateFromDb();
+    return ok({ cmsHomepage });
   }
 
   return fail("Unsupported CMS action. Use 'publish' or 'rollback'.", 400);

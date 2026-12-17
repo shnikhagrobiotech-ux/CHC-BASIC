@@ -12,7 +12,7 @@ import { sanitizeRichHtml } from "@/lib/sanitize";
 
 async function DynamicCmsPageInner({ slug }: { slug: string }) {
   await connection();
-  const { pages, services, navigation, settings } = getPublicSitePayload(false);
+  const { pages, services, navigation, settings } = await getPublicSitePayload(false);
   const page = pages.find((p) => p.slug === slug);
   if (!page) {
     notFound();

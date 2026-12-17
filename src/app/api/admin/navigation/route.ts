@@ -1,12 +1,14 @@
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { appendAuditLog, getDb, saveDb } from "@/lib/store";
+import { readNavigationFromDb, replaceNavigationInDb, writeAuditLog } from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
+import type { NavigationConfig } from "@/lib/types";
 
 export async function GET() {
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
-  const db = getDb();
-  return ok({ navigation: db.navigation });
+  const navigation = await readNavigationFromDb();
+  return ok({ navigation });
 }
 
 export async function PUT(request: NextRequest) {
@@ -19,19 +21,26 @@ export async function PUT(request: NextRequest) {
     return fail("Valid navigation payload required.", 400);
   }
 
-  const db = getDb();
-  db.navigation = {
+  const current = await readNavigationFromDb();
+  const nextNav: NavigationConfig = {
     headerMenus: nav.headerMenus,
     footerColumns: nav.footerColumns,
-    mobileLinks: Array.isArray(nav.mobileLinks) ? nav.mobileLinks : db.navigation.mobileLinks,
+    mobileLinks: Array.isArray(nav.mobileLinks) ? nav.mobileLinks : current.mobileLinks,
   };
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "Admin",
+
+  await prisma.$transaction(async (tx) => {
+    await replaceNavigationInDb(nextNav, tx);
+  });
+
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "Navigation",
     entityId: "site-nav",
     action: "Updated Navigation",
-    summary: `Updated header (${db.navigation.headerMenus.length} menus) and footer (${db.navigation.footerColumns.length} columns).`,
+    summary: `Updated header (${nextNav.headerMenus.length} menus) and footer (${nextNav.footerColumns.length} columns).`,
   });
-  saveDb(db);
-  return ok({ navigation: db.navigation });
+
+  const navigation = await readNavigationFromDb();
+  return ok({ navigation });
 }

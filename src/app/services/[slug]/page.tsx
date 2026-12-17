@@ -16,7 +16,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const { services } = getPublicSitePayload(false);
+  const { services } = await getPublicSitePayload(false);
   const service = services.find((s) => s.slug === slug);
   if (!service) {
     return { title: "Service Not Found | Credit Help Center" };
@@ -35,7 +35,7 @@ async function DynamicServiceContent({
 }) {
   await connection();
   const { slug } = await params;
-  const { services, products, navigation, settings } = getPublicSitePayload(false);
+  const { services, products, navigation, settings } = await getPublicSitePayload(false);
   const service = services.find((s) => s.slug === slug);
 
   if (!service) {

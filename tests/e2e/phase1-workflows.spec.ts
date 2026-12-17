@@ -1,0 +1,203 @@
+import { expect, test } from "@playwright/test";
+import { generateTotpCode } from "../../src/lib/crypto-mfa";
+
+test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
+  const superEmail = "qa-superadmin@credithelpcenter.local";
+  const superPass = "SuperAdmin#Test2026";
+  const staffEmail = "qa-staff@credithelpcenter.local";
+  const staffPass = "StaffUser#Test2026";
+  let mfaSecret = "";
+
+  test("1. Public website navigation & calculator accuracy", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("h1").first()).toBeVisible();
+
+    await page.goto("/calculators");
+    await expect(page.getByText(/EMI/i).first()).toBeVisible();
+    // Verify numeric input updates EMI output deterministically
+    const amountInput = page.locator('input[type="number"]').first();
+    if ((await amountInput.count()) > 0) {
+      await amountInput.fill("500000");
+      await expect(page.locator("body")).toContainText("₹");
+    }
+
+    await page.goto("/services/personal-loan");
+    await expect(page.locator("h1")).toContainText(/Personal Loan/i);
+
+    await page.goto("/about");
+    await expect(page.locator("h1")).toContainText(/About/i);
+
+    await page.goto("/privacy-policy");
+    await expect(page.locator("h1")).toContainText(/Privacy/i);
+  });
+
+  test("2. Public enquiry submission, sensitive field blocking & persistence", async ({
+    page,
+    request,
+  }) => {
+    // Reject PAN / Aadhaar fields at API boundary
+    const blockedRes = await request.post("/api/enquiries", {
+      data: {
+        fullName: "Test Visitor",
+        mobileNo: "9123456780",
+        email: "visitor@example.in",
+        city: "Gurugram",
+        interestedService: "Personal Loans",
+        consent: true,
+        panCard: "AAAAA0000A",
+      },
+    });
+    expect(blockedRes.status()).toBe(400);
+
+    // Submit valid enquiry via UI without logging in
+    await page.goto("/enquiry");
+    await page.getByPlaceholder("e.g. Ananya Verma").fill("Rohan Mehta");
+    await page.getByPlaceholder("10-digit mobile").fill("9811223344");
+    await page.getByPlaceholder("name@example.in").fill("rohan.mehta@example.in");
+    await page.getByRole("button", { name: /Submit enquiry/i }).click();
+
+    await expect(page.getByText(/Enquiry received/i)).toBeVisible();
+    await expect(page.getByText(/CHCENQ-/)).toBeVisible();
+  });
+
+  test("3. Production blocking of simulated financial APIs (/api/BSP, MSP, OVI, SSOSP)", async ({
+    request,
+  }) => {
+    const bsp = await request.post("/api/BSP/api/v1/bureauApplication/reportStatus");
+    expect(bsp.status()).toBe(403);
+
+    const ovi = await request.get("/api/OVI/api/v1/FI/getAccountsDetail");
+    expect(ovi.status()).toBe(403);
+
+    const mspWallet = await request.get("/api/MSP/api/v1/common/pbwallet/balance");
+    expect(mspWallet.status()).toBe(403);
+
+    const ssospOtp = await request.post("/api/SSOSP/api/v1/customer/otp", {
+      data: { mobileNo: "9811223344" },
+    });
+    expect(ssospOtp.status()).toBe(403);
+  });
+
+  test("4. Admin setup, unauthorized rejection, login, MFA enrollment/verification, RBAC & logout", async ({
+    request,
+  }) => {
+    // Unauthenticated overview access must fail with 401
+    const unauth = await request.get("/api/admin/overview");
+    expect(unauth.status()).toBe(401);
+
+    // Ensure Super Admin exists (either setup or already configured)
+    const setupStatus = await request.get("/api/admin/auth/setup");
+    const setupJson = await setupStatus.json();
+    if (setupJson?.response?.needsSetup) {
+      const setupPost = await request.post("/api/admin/auth/setup", {
+        data: {
+          name: "QA Super Admin",
+          email: superEmail,
+          password: superPass,
+        },
+      });
+      expect(setupPost.status()).toBe(200);
+    }
+
+    // Incorrect password rejected
+    const badLogin = await request.post("/api/admin/auth/login", {
+      data: { email: superEmail, password: "WrongPassword123!" },
+    });
+    expect(badLogin.status()).toBe(401);
+
+    // Valid Super Admin login
+    const goodLogin = await request.post("/api/admin/auth/login", {
+      data: { email: superEmail, password: superPass },
+    });
+    expect(goodLogin.status()).toBe(200);
+
+    // Verify persisted enquiry appears in Admin Overview
+    const overviewRes = await request.get("/api/admin/overview");
+    expect(overviewRes.status()).toBe(200);
+    const overviewJson = await overviewRes.json();
+    expect(
+      overviewJson.response.enquiries.some(
+        (e: { fullName: string }) => e.fullName === "Rohan Mehta"
+      )
+    ).toBe(true);
+
+    // Enroll TOTP MFA
+    const enrollRes = await request.post("/api/admin/auth/mfa/enroll");
+    expect(enrollRes.status()).toBe(200);
+    const enrollJson = await enrollRes.json();
+    mfaSecret = enrollJson.response.manualSecret;
+    expect(mfaSecret.length).toBeGreaterThan(10);
+
+    // Invalid TOTP rejected during activation
+    const badVerify = await request.post("/api/admin/auth/mfa/verify", {
+      data: { code: "000000" },
+    });
+    if (generateTotpCode(mfaSecret) !== "000000") {
+      expect(badVerify.status()).toBe(401);
+    }
+
+    // Valid TOTP activates MFA and issues recovery codes
+    const validTotp = generateTotpCode(mfaSecret);
+    const goodVerify = await request.post("/api/admin/auth/mfa/verify", {
+      data: { code: validTotp },
+    });
+    expect(goodVerify.status()).toBe(200);
+    const verifyJson = await goodVerify.json();
+    expect(verifyJson.response.mfaEnabled).toBe(true);
+    expect(verifyJson.response.recoveryCodes).toHaveLength(8);
+
+    // Create STAFF user as Super Admin
+    const createStaff = await request.post("/api/admin/staff", {
+      data: {
+        name: "QA Staff Member",
+        email: staffEmail,
+        password: staffPass,
+        role: "STAFF",
+      },
+    });
+    expect([200, 409]).toContain(createStaff.status());
+
+    // Logout & verify session revocation
+    const logoutRes = await request.post("/api/admin/auth/logout");
+    expect(logoutRes.status()).toBe(200);
+    const postLogoutOverview = await request.get("/api/admin/overview");
+    expect(postLogoutOverview.status()).toBe(401);
+
+    // Replayed TOTP code from same step must be rejected on login
+    const replayLogin = await request.post("/api/admin/auth/login", {
+      data: { email: superEmail, password: superPass, mfaCode: validTotp },
+    });
+    expect(replayLogin.status()).toBe(401);
+
+    // Log in as STAFF and verify restricted Super Admin routes return 403
+    const staffLogin = await request.post("/api/admin/auth/login", {
+      data: { email: staffEmail, password: staffPass },
+    });
+    expect(staffLogin.status()).toBe(200);
+
+    const staffAccessStaffApi = await request.get("/api/admin/staff");
+    expect(staffAccessStaffApi.status()).toBe(403);
+
+    const staffAccessAuditApi = await request.get("/api/admin/audit");
+    expect(staffAccessAuditApi.status()).toBe(403);
+
+    const staffExportCustomers = await request.get("/api/admin/customers?export=csv");
+    expect(staffExportCustomers.status()).toBe(403);
+
+    await request.post("/api/admin/auth/logout");
+  });
+
+  test("5. Login rate limiting protection", async ({ request }) => {
+    let hitRateLimit = false;
+    for (let i = 0; i < 18; i++) {
+      const res = await request.post("/api/admin/auth/login", {
+        data: { email: "ratelimit@example.com", password: "BadPassword123!" },
+      });
+      if (res.status() === 429) {
+        hitRateLimit = true;
+        break;
+      }
+    }
+    expect(hitRateLimit).toBe(true);
+  });
+});

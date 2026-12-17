@@ -9,7 +9,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const { pages } = getPublicSitePayload(false);
+  const { pages } = await getPublicSitePayload(false);
   const page = pages.find((p) => p.slug === slug);
   return {
     title: page?.seo.metaTitle || `${page?.title ?? "Information"} | Credit Help Center`,

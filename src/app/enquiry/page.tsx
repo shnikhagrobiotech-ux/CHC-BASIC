@@ -22,7 +22,7 @@ async function DynamicEnquiryContent({
 }) {
   await connection();
   const params = await searchParams;
-  const { services, navigation, settings } = getPublicSitePayload(false);
+  const { services, navigation, settings } = await getPublicSitePayload(false);
   const serviceOptions = services.map((s) => s.name);
   const defaultService = params?.service || serviceOptions[0] || "Personal Loan";
 

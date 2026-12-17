@@ -1,0 +1,416 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// AUTHENTICATION & SECURITY
+// ============================================================================
+
+model AdminUser {
+  id                        String              @id @default(cuid())
+  name                      String
+  email                     String              @unique
+  passwordHash              String
+  role                      String              @default("STAFF") // SUPER_ADMIN | STAFF
+  active                    Boolean             @default(true)
+  mfaEnabled                Boolean             @default(false)
+  mfaSecretEncrypted        String?
+  mfaPendingSecretEncrypted String?
+  mfaLastUsedStep           Int?
+  mfaFailedAttempts         Int                 @default(0)
+  mfaLockedUntil            DateTime?
+  failedLoginAttempts       Int                 @default(0)
+  lockedUntil               DateTime?
+  lastLoginAt               DateTime?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+
+  sessions      Session[]
+  recoveryCodes AdminRecoveryCode[]
+  auditLogs     AuditLog[]
+  enquiries     Enquiry[]           @relation("AssignedEnquiries")
+
+  @@index([role, active])
+}
+
+model AdminRecoveryCode {
+  id          String    @id @default(cuid())
+  adminUserId String
+  codeHash    String
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId, usedAt])
+}
+
+model Session {
+  id          String    @id @default(cuid())
+  tokenHash   String    @unique
+  actorType   String    // ADMIN | CUSTOMER
+  adminUserId String?
+  customerId  String?
+  staffRole   String?   // SUPER_ADMIN | STAFF
+  displayName String
+  visitId     String?
+  ipAddress   String?
+  userAgent   String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  customer  Customer?  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([customerId])
+  @@index([expiresAt, revokedAt])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actor       String
+  adminUserId String?
+  entityType  String
+  entityId    String
+  action      String
+  summary     String
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, createdAt])
+  @@index([adminUserId])
+}
+
+model PendingOtp {
+  id           String   @id @default(cuid())
+  visitorId    String   @unique
+  mobileNo     String
+  otpHash      String
+  attemptCount Int      @default(0)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([mobileNo, expiresAt])
+}
+
+// ============================================================================
+// BUSINESS MODELS
+// ============================================================================
+
+model Customer {
+  id             String   @id @default(cuid())
+  fullName       String
+  mobileNo       String   @unique
+  emailId        String   @default("")
+  city           String   @default("Gurugram")
+  pincode        String   @default("")
+  employmentType String   @default("Salaried")
+  monthlyIncome  Int      @default(0)
+  source         String   @default("Enquiry") // Sign Up | Enquiry
+  status         String   @default("Active")  // Active | Inactive
+  registeredAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  sessions        Session[]
+  enquiries       Enquiry[]
+  supportRequests SupportRequest[]
+
+  @@index([status, createdAt])
+}
+
+model Enquiry {
+  id                String    @id @default(cuid())
+  referenceNo       String    @unique
+  customerId        String?
+  assignedStaffId   String?
+  fullName          String
+  mobileNo          String
+  email             String    @default("")
+  city              String    @default("Gurugram")
+  interestedService String
+  message           String    @default("")
+  consent           Boolean   @default(true)
+  sourcePage        String    @default("/")
+  referrer          String    @default("")
+  utmSource         String    @default("")
+  utmMedium         String    @default("")
+  utmCampaign       String    @default("")
+  utmTerm           String    @default("")
+  utmContent        String    @default("")
+  status            String    @default("New") // New | Contacted | Interested | Follow-up | Converted | Closed
+  followUpDate      String    @default("")
+  internalNotes     String    @default("")
+  assignedStaff     String    @default("Unassigned")
+  submissionHash    String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  customer      Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assignedAdmin AdminUser? @relation("AssignedEnquiries", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([mobileNo, submissionHash])
+  @@index([assignedStaffId])
+}
+
+model BankDirectory {
+  id                String   @id @default(cuid())
+  name              String
+  slug              String   @unique
+  logoUrl           String   @default("/credit-help-center-logo.jpg")
+  websiteUrl        String   @default("")
+  category          String   @default("Bank") // Bank | NBFC | Card Issuer
+  isVerifiedPartner Boolean  @default(false)
+  active            Boolean  @default(true)
+  displayOrder      Int      @default(1)
+  notes             String   @default("")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  products FinancialProduct[]
+
+  @@index([active, displayOrder])
+}
+
+model Service {
+  id                    String   @id @default(cuid())
+  name                  String
+  category              String   // Loans | Credit Cards | Credit Score | Credit Improvement | Investments
+  slug                  String   @unique
+  icon                  String   @default("banknote")
+  featuredImage         String   @default("/credit-help-center-logo.jpg")
+  shortDescription      String
+  detailedDescription   String
+  benefitsJson          String   @default("[]")
+  eligibilityInfo       String
+  requiredDocumentsJson String   @default("[]")
+  faqsJson              String   @default("[]")
+  ctaLabel              String
+  ctaDestination        String
+  displayOrder          Int      @default(1)
+  active                Boolean  @default(true) // publication status
+  metaTitle             String   @default("")
+  metaDescription       String   @default("")
+  canonicalUrl          String   @default("")
+  ogImage               String   @default("/credit-help-center-logo.jpg")
+  noIndex               Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([active, displayOrder])
+  @@index([category])
+}
+
+model FinancialProduct {
+  id                 String    @id @default(cuid())
+  bankId             String?
+  name               String
+  category           String    // Personal Loan | Business Loan | Home Loan | Credit Card | Secured Card
+  lenderName         String
+  lenderLogo         String    @default("/credit-help-center-logo.jpg")
+  productImage       String    @default("/credit-help-center-logo.jpg")
+  description        String
+  interestRateOrApr  String
+  fees               String
+  eligibilityInfo    String
+  termsAndConditions String
+  ctaLabel           String    @default("Enquire Now")
+  externalUrl        String    @default("/enquiry")
+  featured           Boolean   @default(false)
+  active             Boolean   @default(true) // publication status
+  displayOrder       Int       @default(1)
+  lastVerifiedAt     DateTime?
+  metaTitle          String    @default("")
+  metaDescription    String    @default("")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  bank BankDirectory? @relation(fields: [bankId], references: [id], onDelete: SetNull)
+
+  @@index([active, featured, displayOrder])
+  @@index([bankId])
+}
+
+model SupportRequest {
+  id         String   @id @default(cuid())
+  ticketId   String   @unique
+  customerId String?
+  category   String   @default("General")
+  subject    String
+  message    String
+  status     String   @default("Open") // Open | In Review | Resolved
+  adminReply String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, status])
+}
+
+// ============================================================================
+// WEBSITE CMS & CONTENT MODELS
+// ============================================================================
+
+model HomepageSection {
+  id                       String    @id @default(cuid())
+  sectionKey               String    @unique
+  displayOrder             Int       @default(1)
+  visible                  Boolean   @default(true)
+  draftContentJson         String
+  publishedContentJson     String
+  draftMetaTitle           String    @default("")
+  draftMetaDescription     String    @default("")
+  publishedMetaTitle       String    @default("")
+  publishedMetaDescription String    @default("")
+  publishedAt              DateTime?
+  updatedAt                DateTime  @updatedAt
+
+  @@index([displayOrder, visible])
+}
+
+model HomepageRevision {
+  id           String   @id @default(cuid())
+  actor        String
+  summary      String
+  snapshotJson String
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Page {
+  id                String   @id @default(cuid())
+  title             String
+  slug              String   @unique
+  pageType          String   @default("custom") // about | contact | privacy | terms | disclaimer | custom
+  summary           String   @default("")
+  contentHtml       String
+  status            String   @default("published") // draft | published
+  metaTitle         String   @default("")
+  metaDescription   String   @default("")
+  canonicalUrl      String   @default("")
+  ogImage           String   @default("/credit-help-center-logo.jpg")
+  noIndex           Boolean  @default(false)
+  previousSlugsJson String   @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([status, pageType])
+}
+
+model Banner {
+  id             String   @id @default(cuid())
+  eyebrow        String
+  title          String
+  description    String
+  desktopImage   String
+  mobileImage    String
+  ctaLabel       String
+  destinationUrl String
+  highlightsJson String   @default("[]")
+  displayOrder   Int      @default(1)
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([active, displayOrder])
+}
+
+model NavigationItem {
+  id           String   @id @default(cuid())
+  location     String   // HEADER_MENU | FOOTER_COLUMN | MOBILE_LINK
+  itemKey      String   @unique
+  label        String
+  href         String   @default("/")
+  childrenJson String   @default("[]")
+  visible      Boolean  @default(true)
+  displayOrder Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([location, displayOrder])
+}
+
+model MediaAsset {
+  id         String   @id @default(cuid())
+  url        String   @unique
+  filename   String
+  altText    String
+  mimeType   String
+  sizeBytes  Int
+  uploadedBy String   @default("Admin")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+model FAQ {
+  id              String   @id @default(cuid())
+  category        String   @default("General")
+  question        String
+  answer          String
+  displayOrder    Int      @default(1)
+  active          Boolean  @default(true)
+  metaTitle       String   @default("")
+  metaDescription String   @default("")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([active, displayOrder])
+}
+
+model BlogPost {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  featuredImage   String    @default("/credit-help-center-logo.jpg")
+  author          String    @default("Credit Help Center Editorial")
+  category        String    @default("Credit Education")
+  excerpt         String    @default("")
+  contentHtml     String
+  status          String    @default("draft") // draft | published
+  publishedAt     DateTime?
+  metaTitle       String    @default("")
+  metaDescription String    @default("")
+  canonicalUrl    String    @default("")
+  ogImage         String    @default("/credit-help-center-logo.jpg")
+  noIndex         Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, publishedAt])
+}
+
+model WebsiteSetting {
+  id                     String   @id @default("default")
+  websiteName            String   @default("Credit Help Center")
+  tagline                String
+  logoUrl                String   @default("/credit-help-center-logo.jpg")
+  faviconUrl             String   @default("/icon.jpg")
+  businessAddress        String
+  contactNumber          String
+  whatsappNumber         String
+  supportEmail           String
+  businessHours          String
+  linkedinUrl            String   @default("")
+  twitterUrl             String   @default("")
+  instagramUrl           String   @default("")
+  footerCopyright        String
+  brandPrimaryColor      String   @default("#0968D5")
+  darkSurfaceColor       String   @default("#11141C")
+  defaultMetaTitle       String   @default("Credit Help Center – Compare Loans, Cards & Credit Score Guidance")
+  defaultMetaDescription String   @default("Credit Help Center helps you compare loans and credit cards and request advisor assistance.")
+  updatedAt              DateTime @updatedAt
+}

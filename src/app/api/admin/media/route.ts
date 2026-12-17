@@ -3,8 +3,13 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
 import { fail, ok, requireAdminFromCookies } from "@/lib/auth";
-import { appendAuditLog, generateId, getDb, saveDb } from "@/lib/store";
-import type { MediaAsset } from "@/lib/types";
+import {
+  generatePrefixId,
+  readMediaFromDb,
+  readSettingsFromDb,
+  writeAuditLog,
+} from "@/lib/db-store";
+import { prisma } from "@/lib/prisma";
 
 const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads");
 const ALLOWED_MIME: Record<string, string> = {
@@ -15,11 +20,33 @@ const ALLOWED_MIME: Record<string, string> = {
 };
 const MAX_BYTES = 2 * 1024 * 1024; // 2MB safe upload limit
 
+function hasValidImageSignature(buffer: Buffer, ext: string): boolean {
+  if (buffer.length < 12) return false;
+  if (ext === "png") {
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    );
+  }
+  if (ext === "jpg") {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (ext === "webp") {
+    return (
+      buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buffer.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
+
 export async function GET() {
   const guard = await requireAdminFromCookies();
   if (!guard.ok) return guard.response;
-  const db = getDb();
-  return ok({ media: db.media });
+  const media = await readMediaFromDb();
+  return ok({ media });
 }
 
 export async function POST(request: NextRequest) {
@@ -32,59 +59,68 @@ export async function POST(request: NextRequest) {
   }
 
   const file = formData.get("file");
-  const altText = String(formData.get("altText") ?? "").trim() || "Credit Help Center image asset";
+  const altText =
+    String(formData.get("altText") ?? "").trim() || "Credit Help Center image asset";
 
   if (!(file instanceof File)) {
     return fail("Please attach an image file.", 400);
   }
   const ext = ALLOWED_MIME[file.type];
   if (!ext) {
-    return fail("Only PNG, JPG, and WebP images are permitted.", 400, "UNSUPPORTED_MEDIA_TYPE");
+    return fail(
+      "Only PNG, JPG, and WebP images are permitted.",
+      400,
+      "UNSUPPORTED_MEDIA_TYPE"
+    );
   }
   if (file.size <= 0 || file.size > MAX_BYTES) {
     return fail("Image size must be greater than 0 and under 2 MB.", 400, "FILE_TOO_LARGE");
   }
 
-  const safeBase = file.name
-    .replace(/\.[^.]+$/, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 40) || "upload";
+  const buffer = Buffer.from(await file.arrayBuffer());
+  if (!hasValidImageSignature(buffer, ext)) {
+    return fail(
+      "Uploaded file bytes do not match declared image format.",
+      400,
+      "INVALID_IMAGE_SIGNATURE"
+    );
+  }
+
+  const safeBase =
+    file.name
+      .replace(/\.[^.]+$/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "upload";
   const filename = `${safeBase}-${crypto.randomBytes(4).toString("hex")}.${ext}`;
 
-  const buffer = Buffer.from(await file.arrayBuffer());
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   fs.writeFileSync(path.join(UPLOAD_DIR, filename), buffer);
 
-  const db = getDb();
-  const todayStr = new Date().toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
+  const created = await prisma.mediaAsset.create({
+    data: {
+      id: generatePrefixId("med"),
+      url: `/uploads/${filename}`,
+      filename,
+      altText,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      uploadedBy: guard.session.displayName,
+    },
   });
 
-  const asset: MediaAsset = {
-    id: generateId("med"),
-    url: `/uploads/${filename}`,
-    filename,
-    altText,
-    mimeType: file.type,
-    sizeBytes: file.size,
-    uploadedBy: guard.session.displayName ?? "Admin",
-    createdAt: todayStr,
-  };
-
-  db.media.unshift(asset);
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "Admin",
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "Media",
-    entityId: asset.id,
+    entityId: created.id,
     action: "Uploaded Media",
-    summary: `Uploaded ${asset.filename} (${Math.round(asset.sizeBytes / 1024)} KB).`,
+    summary: `Uploaded ${created.filename} (${Math.round(created.sizeBytes / 1024)} KB).`,
   });
-  saveDb(db);
-  return ok({ asset, media: db.media });
+
+  const media = await readMediaFromDb();
+  return ok({ asset: media.find((m) => m.id === created.id), media });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -93,16 +129,18 @@ export async function PATCH(request: NextRequest) {
 
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
-  const db = getDb();
-  const idx = db.media.findIndex((m) => m.id === id);
-  if (idx === -1) {
+  const current = await prisma.mediaAsset.findUnique({ where: { id } });
+  if (!current) {
     return fail("Media asset not found.", 404);
   }
   if (typeof body?.altText === "string" && body.altText.trim()) {
-    db.media[idx].altText = body.altText.trim();
+    await prisma.mediaAsset.update({
+      where: { id },
+      data: { altText: body.altText.trim() },
+    });
   }
-  saveDb(db);
-  return ok({ asset: db.media[idx], media: db.media });
+  const media = await readMediaFromDb();
+  return ok({ asset: media.find((m) => m.id === id), media });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -110,22 +148,33 @@ export async function DELETE(request: NextRequest) {
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";
-  const db = getDb();
-  const target = db.media.find((m) => m.id === id);
+  const target = await prisma.mediaAsset.findUnique({ where: { id } });
   if (!target) {
     return fail("Media asset not found.", 404);
   }
-  if (target.url === "/credit-help-center-logo.jpg" || target.url === db.settings.logoUrl) {
+
+  const settings = await readSettingsFromDb();
+  if (target.url === "/credit-help-center-logo.jpg" || target.url === settings.logoUrl) {
     return fail("Primary site logo cannot be deleted while active in settings.", 400);
   }
 
-  // Safe reference check across active banners/services
-  const inUse =
-    db.banners.some((b) => b.desktopImage === target.url || b.mobileImage === target.url) ||
-    db.services.some((s) => s.featuredImage === target.url);
-  if (inUse) {
+  const [bannerRef, serviceRef, productRef] = await Promise.all([
+    prisma.banner.count({
+      where: {
+        OR: [{ desktopImage: target.url }, { mobileImage: target.url }],
+      },
+    }),
+    prisma.service.count({ where: { featuredImage: target.url } }),
+    prisma.financialProduct.count({
+      where: {
+        OR: [{ productImage: target.url }, { lenderLogo: target.url }],
+      },
+    }),
+  ]);
+
+  if (bannerRef > 0 || serviceRef > 0 || productRef > 0) {
     return fail(
-      "Cannot delete media currently referenced by an active service or banner. Update references first.",
+      "Cannot delete media currently referenced by an active service, product, or banner. Update references first.",
       409,
       "MEDIA_IN_USE"
     );
@@ -138,14 +187,16 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
-  db.media = db.media.filter((m) => m.id !== id);
-  appendAuditLog(db, {
-    actor: guard.session.displayName ?? "Admin",
+  await prisma.mediaAsset.delete({ where: { id } });
+  await writeAuditLog({
+    actor: guard.session.displayName,
+    adminUserId: guard.session.adminUserId,
     entityType: "Media",
     entityId: id,
     action: "Deleted Media",
     summary: `Removed ${target.filename}.`,
   });
-  saveDb(db);
-  return ok({ deletedId: id, media: db.media });
+
+  const media = await readMediaFromDb();
+  return ok({ deletedId: id, media });
 }

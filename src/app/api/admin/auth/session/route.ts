@@ -1,4 +1,5 @@
 import { getAdminSessionFromCookies, getSessionFromCookies, ok } from "@/lib/auth";
+import { isDemoModeEnabled } from "@/lib/env";
 
 export async function GET() {
   const adminSession = await getAdminSessionFromCookies();
@@ -7,8 +8,10 @@ export async function GET() {
       authenticated: true,
       role: "ADMIN" as const,
       staffRole: adminSession.staffRole,
-      staffId: adminSession.staffId ?? adminSession.customerId,
-      displayName: adminSession.displayName ?? "CreditOps Admin",
+      staffId: adminSession.staffId,
+      displayName: adminSession.displayName,
+      mfaEnabled: adminSession.mfaEnabled,
+      demoModeEnabled: isDemoModeEnabled(),
     });
   }
   const customerSession = await getSessionFromCookies();
@@ -17,8 +20,15 @@ export async function GET() {
       authenticated: true,
       role: "USER" as const,
       staffRole: null,
-      displayName: customerSession.displayName ?? "Customer",
+      displayName: customerSession.displayName,
+      demoModeEnabled: isDemoModeEnabled(),
     });
   }
-  return ok({ authenticated: false, role: null, staffRole: null, displayName: null });
+  return ok({
+    authenticated: false,
+    role: null,
+    staffRole: null,
+    displayName: null,
+    demoModeEnabled: isDemoModeEnabled(),
+  });
 }

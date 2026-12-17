@@ -16,6 +16,8 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -63,7 +65,11 @@ export default function AdminLoginPage() {
       const res = await fetch("/api/admin/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, mfaCode }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(useRecovery ? { recoveryCode } : { mfaCode }),
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data?.status) {
@@ -168,13 +174,13 @@ export default function AdminLoginPage() {
 
               <div>
                 <label className="block text-xs font-medium text-[#111827] mb-1.5">
-                  Password (min 8 characters)
+                  Password (min 10 characters)
                 </label>
                 <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
                   <Lock className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
                   <input
                     type="password"
-                    minLength={8}
+                    minLength={10}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Choose a strong password"
@@ -241,24 +247,49 @@ export default function AdminLoginPage() {
               </div>
 
               {mfaRequired && (
-                <div>
-                  <label className="block text-xs font-medium text-[#111827] mb-1.5">
-                    6-digit MFA code
-                  </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-medium text-[#111827]">
+                      {useRecovery ? "One-time recovery code" : "Authenticator 6-digit TOTP"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseRecovery(!useRecovery);
+                        setMfaCode("");
+                        setRecoveryCode("");
+                      }}
+                      className="text-xs text-[#0968D5] hover:underline cursor-pointer"
+                    >
+                      {useRecovery ? "Use authenticator code" : "Use recovery code"}
+                    </button>
+                  </div>
                   <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
                     <ShieldCheck
                       className="w-4 h-4 text-[#0968D5] mr-2.5 shrink-0"
                       strokeWidth={1.5}
                     />
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={mfaCode}
-                      onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
-                      placeholder="6-digit verification code"
-                      className="flex-1 text-sm font-mono outline-none text-[#111827]"
-                      required
-                    />
+                    {useRecovery ? (
+                      <input
+                        type="text"
+                        maxLength={12}
+                        value={recoveryCode}
+                        onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
+                        placeholder="XXXX-XXXX"
+                        className="flex-1 text-sm font-mono outline-none text-[#111827]"
+                        required
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+                        placeholder="6-digit verification code"
+                        className="flex-1 text-sm font-mono outline-none text-[#111827]"
+                        required
+                      />
+                    )}
                   </div>
                 </div>
               )}

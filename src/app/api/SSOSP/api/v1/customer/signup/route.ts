@@ -1,8 +1,11 @@
+﻿import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { NextRequest } from "next/server";
 import { fail, ok } from "@/lib/auth";
 import { generateId, getDb, saveDb } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
+  const demoBlocked = requireDemoModeOrBlock();
+  if (demoBlocked) return demoBlocked;
   const body = await request.json().catch(() => null);
 
   const fullName = String(body?.fullName ?? "").trim();

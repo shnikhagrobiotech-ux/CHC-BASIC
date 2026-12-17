@@ -1,8 +1,11 @@
+﻿import { requireDemoModeOrBlock } from "@/lib/demo-guard";
 import { NextRequest } from "next/server";
 import { fail, getSessionFromCookies, ok } from "@/lib/auth";
 import { getDb } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
+  const demoBlocked = requireDemoModeOrBlock();
+  if (demoBlocked) return demoBlocked;
   const session = await getSessionFromCookies();
   if (!session) {
     return fail("pb-access-token is required", 401, "passAuthenticationException");
@@ -26,10 +29,10 @@ export async function POST(request: NextRequest) {
       {
         partnerName: offer.lenderName,
         bannerTitle: offer.bannerTitle,
-        eligibleAmount: offer.productType === "CC" ? offer.maxLimitOrAmount : `₹${maxEligibleLoan.toLocaleString("en-IN")}`,
+        eligibleAmount: offer.productType === "CC" ? offer.maxLimitOrAmount : `â‚¹${maxEligibleLoan.toLocaleString("en-IN")}`,
         rateOrFee: offer.interestOrFee,
-        processingFee: offer.productType === "CC" ? "₹0" : "0.99% + GST",
-        estimatedEmi: offer.productType === "CC" ? "N/A (Revolving)" : `₹${Math.round((maxEligibleLoan * 0.0215)).toLocaleString("en-IN")}/mo`,
+        processingFee: offer.productType === "CC" ? "â‚¹0" : "0.99% + GST",
+        estimatedEmi: offer.productType === "CC" ? "N/A (Revolving)" : `â‚¹${Math.round((maxEligibleLoan * 0.0215)).toLocaleString("en-IN")}/mo`,
         approvalOdds: offer.approvalChance,
       },
     ],

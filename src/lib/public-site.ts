@@ -1,31 +1,62 @@
-import { getDb } from "./store";
+import {
+  readBannersFromDb,
+  readHomepageStateFromDb,
+  readNavigationFromDb,
+  readPagesFromDb,
+  readProductsFromDb,
+  readServicesFromDb,
+  readSettingsFromDb,
+} from "./db-store";
+import {
+  createSeedBanners,
+  createSeedHomepageContent,
+  createSeedNavigation,
+  createSeedPages,
+  createSeedProducts,
+  createSeedServices,
+  createSeedSettings,
+} from "./seed-v1";
 
 /**
- * Reads published public website configuration directly from the local store.
+ * Asynchronous database-backed website configuration loader.
  * When previewDraft is true (caller verified as admin), returns draft homepage content.
  */
-export function getPublicSitePayload(previewDraft = false) {
-  const db = getDb();
-  const homepage = previewDraft ? db.cmsHomepage.draft : db.cmsHomepage.published;
-  const activeServices = [...db.services]
-    .filter((s) => s.active)
-    .sort((a, b) => a.displayOrder - b.displayOrder);
-  const activeProducts = [...db.products]
-    .filter((p) => p.active)
-    .sort((a, b) => a.displayOrder - b.displayOrder);
-  const activeBanners = [...db.banners]
-    .filter((b) => b.active)
-    .sort((a, b) => a.displayOrder - b.displayOrder);
-  const publishedPages = db.pages.filter((p) => p.status === "published");
+export async function getPublicSitePayload(previewDraft = false) {
+  const [homepageState, services, products, banners, pages, navigation, settings] =
+    await Promise.all([
+      readHomepageStateFromDb(),
+      readServicesFromDb(true),
+      readProductsFromDb(true),
+      readBannersFromDb(true),
+      readPagesFromDb(true),
+      readNavigationFromDb(),
+      readSettingsFromDb(),
+    ]);
 
   return {
     isPreview: previewDraft,
-    homepage,
-    services: activeServices,
-    products: activeProducts,
-    banners: activeBanners,
-    pages: publishedPages,
-    navigation: db.navigation,
-    settings: db.settings,
+    homepage: previewDraft ? homepageState.draft : homepageState.published,
+    services,
+    products,
+    banners,
+    pages,
+    navigation,
+    settings,
+  };
+}
+
+/**
+ * Synchronous deterministic baseline fallback used strictly for instant React Suspense shells.
+ */
+export function getStaticFallbackPublicPayload() {
+  return {
+    isPreview: false,
+    homepage: createSeedHomepageContent(),
+    services: createSeedServices().filter((s) => s.active),
+    products: createSeedProducts().filter((p) => p.active),
+    banners: createSeedBanners().filter((b) => b.active),
+    pages: createSeedPages().filter((p) => p.status === "published"),
+    navigation: createSeedNavigation(),
+    settings: createSeedSettings(),
   };
 }

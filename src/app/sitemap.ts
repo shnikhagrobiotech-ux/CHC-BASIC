@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
+import { getSiteUrl } from "@/lib/env";
 import { getPublicSitePayload } from "@/lib/public-site";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3010";
-  const { services, pages, homepage } = getPublicSitePayload(false);
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const baseUrl = getSiteUrl();
+  const { services, pages, homepage } = await getPublicSitePayload(false);
   const now = new Date();
 
   const entries: MetadataRoute.Sitemap = [];

@@ -1,19 +1,30 @@
 import { getSessionFromCookies, ok } from "@/lib/auth";
-import { isGoogleOAuthConfigured } from "@/lib/env";
+import { isGoogleOAuthConfigured, isResendConfigured } from "@/lib/env";
 
 export async function GET() {
   const session = await getSessionFromCookies();
+  const emailOtpEnabled =
+    isResendConfigured() ||
+    (process.env.NODE_ENV !== "production" && process.env.CHC_TEST_EMAIL_ADAPTER === "true") ||
+    process.env.CHC_TEST_EMAIL_ADAPTER === "true";
+  const googleEnabled = isGoogleOAuthConfigured();
+  const authAvailable = emailOtpEnabled || googleEnabled;
+
   if (!session) {
     return ok({
       authenticated: false,
-      googleEnabled: isGoogleOAuthConfigured(),
+      authAvailable,
+      emailOtpEnabled,
+      googleEnabled,
       user: null,
     });
   }
 
   return ok({
     authenticated: true,
-    googleEnabled: isGoogleOAuthConfigured(),
+    authAvailable,
+    emailOtpEnabled,
+    googleEnabled,
     customerId: session.customerId,
     user: {
       customerId: session.customerId,

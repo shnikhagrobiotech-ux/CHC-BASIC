@@ -663,7 +663,7 @@ export function BlogsFaqsNavModule({
   return (
     <div className="space-y-4 text-xs">
       <div className="flex justify-end">
-        <button onClick={() => setEditingBlog({ title: "", category: "Credit Education", excerpt: "", contentHtml: "<p>Article content.</p>", status: "draft" })} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0968D5] text-white font-medium cursor-pointer">
+        <button onClick={() => setEditingBlog({ title: "", category: "Credit Score Education", excerpt: "", contentHtml: "<p>Article content.</p>", status: "draft" })} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0968D5] text-white font-medium cursor-pointer">
           <Plus className="w-3.5 h-3.5" /> Write Blog Post
         </button>
       </div>

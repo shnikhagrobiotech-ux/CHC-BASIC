@@ -330,7 +330,9 @@ export default function AdminDashboardPage() {
     const convertedCount = scoped.filter((e) => e.status === "Converted").length;
     const conversionRate = total > 0 ? Math.round((convertedCount / total) * 100) : 0;
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(nowMs));
     const dueToday = scoped.filter(
       (e) => e.followUpDate === todayIso && e.status !== "Closed" && e.status !== "Converted"
     );
@@ -703,11 +705,18 @@ export default function AdminDashboardPage() {
                     ) : (
                       <div className="grid grid-cols-4 gap-3 items-end h-28 pt-2">
                         {dashboardStats.weekBuckets.map((wk) => {
-                          const pct = Math.max(8, Math.round((wk.count / dashboardStats.maxWeek) * 100));
+                          const pct =
+                            wk.count === 0
+                              ? 0
+                              : Math.max(12, Math.round((wk.count / dashboardStats.maxWeek) * 100));
                           return (
                             <div key={wk.label} className="flex flex-col items-center gap-1.5 h-full justify-end">
                               <span className="text-xs font-mono text-[#525B6C]">{wk.count}</span>
-                              <div className="w-full max-w-[44px] rounded-t-md bg-[#0968D5]/85" style={{ height: `${pct}%` }} />
+                              {wk.count === 0 ? (
+                                <div className="w-full max-w-[44px] h-[2px] rounded bg-slate-200 dark:bg-white/10" />
+                              ) : (
+                                <div className="w-full max-w-[44px] rounded-t-md bg-[#0968D5]/85" style={{ height: `${pct}%` }} />
+                              )}
                               <span className="text-[11px] text-[#525B6C]">{wk.label}</span>
                             </div>
                           );

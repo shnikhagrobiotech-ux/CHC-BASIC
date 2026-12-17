@@ -8,13 +8,11 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronDown,
   PhoneCall,
-  Smartphone,
   User,
   X,
   LogOut,
   LayoutDashboard,
   ShieldCheck,
-  QrCode,
   Menu,
 } from "lucide-react";
 import { MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
@@ -47,13 +45,13 @@ export default function Navbar({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [expertModalOpen, setExpertModalOpen] = useState(false);
-  const [appModalOpen, setAppModalOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [session, setSession] = useState<{
     authenticated: boolean;
+    authAvailable?: boolean;
     firstName?: string;
     mobileNo?: string;
-  }>({ authenticated: false });
+  }>({ authenticated: false, authAvailable: false });
 
   useEffect(() => {
     if (navigationProp && settingsProp) return;
@@ -84,11 +82,15 @@ export default function Navbar({
             const fullName = String(data.response.user?.fullName || "Customer");
             setSession({
               authenticated: true,
+              authAvailable: Boolean(data.response.authAvailable),
               firstName: fullName.split(" ")[0],
               mobileNo: data.response.user?.emailId || data.response.user?.mobileNo,
             });
           } else {
-            setSession({ authenticated: false });
+            setSession({
+              authenticated: false,
+              authAvailable: Boolean(data?.response?.authAvailable),
+            });
           }
         })
         .catch(() => {});
@@ -123,7 +125,7 @@ export default function Navbar({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between gap-4">
           <div className="hidden sm:flex items-center gap-2 text-[#A3A9B8] font-normal">
             <ShieldCheck className="w-4 h-4 text-[#4CC38A]" strokeWidth={1.5} />
-            <span>Financial services directory &amp; enquiry platform · Demo credit tools</span>
+            <span>Financial services directory &amp; enquiry assistance</span>
           </div>
           <div className="flex items-center gap-4 ml-auto font-medium text-[13px]">
             <button
@@ -132,14 +134,6 @@ export default function Navbar({
             >
               <PhoneCall className="w-3.5 h-3.5" strokeWidth={1.5} />
               <span>Talk to expert</span>
-            </button>
-            <span className="text-white/20">|</span>
-            <button
-              onClick={() => setAppModalOpen(true)}
-              className="inline-flex items-center gap-1.5 text-[#EEF0F5] hover:text-white transition-colors cursor-pointer"
-            >
-              <Smartphone className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>Get the app</span>
             </button>
           </div>
         </div>
@@ -263,12 +257,14 @@ export default function Navbar({
                 </button>
               ) : (
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => (onOpenLogin ? onOpenLogin() : router.push("/login"))}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[#111827] hover:text-[#0968D5] text-xs sm:text-[14px] font-medium transition-colors cursor-pointer"
-                  >
-                    <span>Sign In</span>
-                  </button>
+                  {session.authAvailable && (
+                    <button
+                      onClick={() => (onOpenLogin ? onOpenLogin() : router.push("/login"))}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[#111827] hover:text-[#0968D5] text-xs sm:text-[14px] font-medium transition-colors cursor-pointer"
+                    >
+                      <span>Sign In</span>
+                    </button>
+                  )}
                   <Link
                     href="/enquiry"
                     className="hidden sm:inline-flex items-center h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-[13px] font-medium transition-colors"
@@ -297,12 +293,12 @@ export default function Navbar({
                     <span>My Profile</span>
                   </Link>
                   <Link
-                    href="/myaccount/linked-accounts"
+                    href="/myaccount/support"
                     onClick={() => setUserMenuOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2 text-sm text-[#111827] hover:bg-[#F5F7FA] hover:text-[#0968D5]"
                   >
                     <ShieldCheck className="w-4 h-4" strokeWidth={1.5} />
-                    <span>Linked Accounts</span>
+                    <span>Support Requests</span>
                   </Link>
                   <hr className="my-1.5 border-slate-900/[0.08]" />
                   <button
@@ -424,34 +420,6 @@ export default function Navbar({
                 Close
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Get The App Modal */}
-      {appModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0B0D14]/55 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-xl border border-slate-900/[0.08] relative text-center">
-            <button
-              onClick={() => setAppModalOpen(false)}
-              aria-label="Close modal"
-              className="absolute top-4 right-4 text-[#525B6C] hover:text-[#111827] cursor-pointer"
-            >
-              <X className="w-5 h-5" strokeWidth={1.5} />
-            </button>
-            <div className="w-12 h-12 rounded-xl bg-[#F5F7FA] border border-slate-900/[0.08] text-[#0968D5] flex items-center justify-center mx-auto mb-3">
-              <QrCode className="w-6 h-6" strokeWidth={1.5} />
-            </div>
-            <h3 className="text-lg font-medium text-[#111827]">{settings.websiteName} Mobile</h3>
-            <p className="text-xs text-[#4B5565] mt-1 mb-4">
-              Track enquiries, compare financial services, and estimate EMIs from any device.
-            </p>
-            <button
-              onClick={() => setAppModalOpen(false)}
-              className="w-full py-2.5 bg-[#0968D5] text-white rounded-lg text-sm font-medium hover:bg-[#0652AD] cursor-pointer"
-            >
-              Done
-            </button>
           </div>
         </div>
       )}

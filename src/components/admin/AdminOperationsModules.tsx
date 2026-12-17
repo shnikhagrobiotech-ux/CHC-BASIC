@@ -91,7 +91,9 @@ export function EnquiriesModule({
     });
   }, [enquiries, search, statusFilter, serviceFilter, staffFilter, sourceFilter, dateFrom, dateTo]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
   const hasFilters =
     search !== "" ||
     statusFilter !== "ALL" ||

@@ -302,9 +302,33 @@ export async function getAdminSessionFromCookies() {
   };
 }
 
-export async function requireAdminFromCookies(requiredStaffRole?: StaffRole) {
+export function sanitizeRedirectPath(
+  raw: string | null | undefined,
+  fallback = "/myaccount/dashboard"
+): string {
+  const val = String(raw ?? "").trim();
+  if (!val.startsWith("/") || val.startsWith("//") || val.includes("\\")) {
+    return fallback;
+  }
+  return val;
+}
+
+export async function requireAdminFromCookies(
+  requiredStaffRole?: StaffRole,
+  options: { allowWithoutMfa?: boolean } = {}
+) {
   const adminSession = await getAdminSessionFromCookies();
   if (adminSession) {
+    if (!options.allowWithoutMfa && !adminSession.mfaEnabled) {
+      return {
+        ok: false as const,
+        response: fail(
+          "MFA enrollment is mandatory before accessing administrative modules.",
+          403,
+          "MFA_ENROLLMENT_REQUIRED"
+        ),
+      };
+    }
     if (
       requiredStaffRole === "SUPER_ADMIN" &&
       adminSession.staffRole !== "SUPER_ADMIN"

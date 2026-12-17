@@ -27,10 +27,11 @@ export default function EnquiryForm({
   const [fullName, setFullName] = useState("");
   const [mobileNo, setMobileNo] = useState("");
   const [email, setEmail] = useState("");
-  const [city, setCity] = useState("Gurugram");
+  const [city, setCity] = useState("");
   const [interestedService, setInterestedService] = useState(defaultService);
   const [message, setMessage] = useState("");
-  const [consent, setConsent] = useState(true);
+  const [consent, setConsent] = useState(false);
+  const [promoConsent, setPromoConsent] = useState(false);
   const [website, setWebsite] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -58,6 +59,8 @@ export default function EnquiryForm({
           interestedService,
           message,
           consent,
+          promoConsent,
+          consentPolicyVersion: "v1.0-2026-12",
           source: typeof window !== "undefined" ? window.location.pathname || source : source,
           referrer: typeof document !== "undefined" ? document.referrer : "",
           utmSource: searchParams?.get("utm_source") ?? "",
@@ -78,7 +81,10 @@ export default function EnquiryForm({
       setFullName("");
       setMobileNo("");
       setEmail("");
+      setCity("");
       setMessage("");
+      setConsent(false);
+      setPromoConsent(false);
     } catch {
       setError("Network error while submitting enquiry.");
     } finally {
@@ -164,7 +170,7 @@ export default function EnquiryForm({
             type="text"
             value={city}
             onChange={(e) => setCity(e.target.value)}
-            placeholder="Gurugram"
+            placeholder="e.g. Mumbai, Delhi, Bengaluru"
             className="w-full px-3 py-2 rounded-lg border border-slate-900/[0.14] bg-white text-sm text-[#111827] outline-none focus:border-[#0968D5]"
             required
           />
@@ -211,17 +217,36 @@ export default function EnquiryForm({
         />
       </div>
 
-      <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F5F7FA] border border-slate-900/[0.08] cursor-pointer">
-        <input
-          type="checkbox"
-          checked={consent}
-          onChange={(e) => setConsent(e.target.checked)}
-          className="mt-0.5 rounded accent-[#0968D5]"
-        />
-        <span className="text-xs text-[#4B5565] leading-relaxed">
-          I authorize Credit Help Center advisors to contact me via phone, WhatsApp, or email regarding this enquiry. No PAN, Aadhaar, or bank documents are collected here.
-        </span>
-      </label>
+      <div className="space-y-2">
+        <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#F5F7FA] border border-slate-900/[0.08] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(e) => setConsent(e.target.checked)}
+            className="mt-0.5 rounded accent-[#0968D5]"
+            required
+          />
+          <span className="text-xs text-[#4B5565] leading-relaxed">
+            I authorize Credit Help Center advisors to contact me via phone, WhatsApp, or email regarding this enquiry, in accordance with our{" "}
+            <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="text-[#0968D5] underline font-medium">
+              Privacy Policy
+            </a>
+            . No PAN, Aadhaar, or bank documents are collected here.
+          </span>
+        </label>
+
+        <label className="flex items-start gap-2.5 px-3 py-2 rounded-lg border border-slate-900/[0.06] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={promoConsent}
+            onChange={(e) => setPromoConsent(e.target.checked)}
+            className="mt-0.5 rounded accent-[#0968D5]"
+          />
+          <span className="text-xs text-[#525B6C] leading-relaxed">
+            Optional: I also agree to receive educational updates and informational product newsletters from Credit Help Center.
+          </span>
+        </label>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="inline-flex items-center gap-1.5 text-xs text-[#525B6C]">

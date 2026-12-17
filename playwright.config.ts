@@ -34,7 +34,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run start -- -p 3019",
+    command: "npx prisma db push --skip-generate && npm run start -- -p 3019",
     url: "http://127.0.0.1:3019",
     reuseExistingServer: false,
     timeout: 60_000,

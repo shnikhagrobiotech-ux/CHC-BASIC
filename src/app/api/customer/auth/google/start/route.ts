@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeRedirectPath } from "@/lib/auth";
 import { generateSecureToken } from "@/lib/crypto-mfa";
 import { getSiteUrl, isGoogleOAuthConfigured, validateEnv } from "@/lib/env";
 import { prisma } from "@/lib/prisma";
@@ -10,8 +11,10 @@ function toBase64UrlSha256(input: string): string {
 
 export async function GET(request: NextRequest) {
   const siteUrl = getSiteUrl();
-  const requestedRedirect = request.nextUrl.searchParams.get("redirect") || "/myaccount/dashboard";
-  const safeRedirect = requestedRedirect.startsWith("/") ? requestedRedirect : "/myaccount/dashboard";
+  const safeRedirect = sanitizeRedirectPath(
+    request.nextUrl.searchParams.get("redirect"),
+    "/myaccount/dashboard"
+  );
 
   if (!isGoogleOAuthConfigured()) {
     return NextResponse.redirect(

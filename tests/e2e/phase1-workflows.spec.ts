@@ -7,6 +7,7 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
   const staffEmail = "qa-staff@credithelpcenter.local";
   const staffPass = "StaffUser#Test2026";
   let mfaSecret = "";
+  let recoveryCodes: string[] = [];
 
   test("1. Public website navigation & calculator accuracy", async ({ page }) => {
     await page.goto("/");
@@ -49,11 +50,15 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     });
     expect(blockedRes.status()).toBe(400);
 
-    // Submit valid enquiry via UI without logging in
+    // Submit valid enquiry via UI without logging in (consent starts unchecked, city starts empty)
     await page.goto("/enquiry");
+    const consentCheckbox = page.locator('input[type="checkbox"]').first();
+    await expect(consentCheckbox).not.toBeChecked();
     await page.getByPlaceholder("e.g. Ananya Verma").fill("Rohan Mehta");
     await page.getByPlaceholder("10-digit mobile").fill("9811223344");
     await page.getByPlaceholder("name@example.in").fill("rohan.mehta@example.in");
+    await page.getByPlaceholder("e.g. Mumbai, Delhi, Bengaluru").fill("Mumbai");
+    await consentCheckbox.check();
     await page.getByRole("button", { name: /Submit enquiry/i }).click();
 
     await expect(page.getByText(/Enquiry received/i)).toBeVisible();
@@ -111,15 +116,12 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     });
     expect(goodLogin.status()).toBe(200);
 
-    // Verify persisted enquiry appears in Admin Overview
-    const overviewRes = await request.get("/api/admin/overview");
-    expect(overviewRes.status()).toBe(200);
-    const overviewJson = await overviewRes.json();
-    expect(
-      overviewJson.response.enquiries.some(
-        (e: { fullName: string }) => e.fullName === "Rohan Mehta"
-      )
-    ).toBe(true);
+    // Before MFA is enrolled, overview withholds business data and signals mfaEnrollmentRequired
+    const preMfaOverviewRes = await request.get("/api/admin/overview");
+    expect(preMfaOverviewRes.status()).toBe(200);
+    const preMfaOverviewJson = await preMfaOverviewRes.json();
+    expect(preMfaOverviewJson.response.mfaEnrollmentRequired).toBe(true);
+    expect(preMfaOverviewJson.response.enquiries).toHaveLength(0);
 
     // Enroll TOTP MFA
     const enrollRes = await request.post("/api/admin/auth/mfa/enroll");
@@ -145,6 +147,17 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     const verifyJson = await goodVerify.json();
     expect(verifyJson.response.mfaEnabled).toBe(true);
     expect(verifyJson.response.recoveryCodes).toHaveLength(8);
+    recoveryCodes = verifyJson.response.recoveryCodes;
+
+    // After MFA is active, persisted enquiry appears in Admin Overview
+    const overviewRes = await request.get("/api/admin/overview");
+    expect(overviewRes.status()).toBe(200);
+    const overviewJson = await overviewRes.json();
+    expect(
+      overviewJson.response.enquiries.some(
+        (e: { fullName: string }) => e.fullName === "Rohan Mehta"
+      )
+    ).toBe(true);
 
     // Super Admin cannot disable mandatory MFA
     const disableAttempt = await request.post("/api/admin/auth/mfa/disable", {
@@ -175,11 +188,16 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     });
     expect(replayLogin.status()).toBe(401);
 
-    // Log in as STAFF and verify restricted Super Admin routes return 403
+    // Log in as STAFF (no MFA enrolled yet) and verify mandatory MFA blocks privileged APIs
     const staffLogin = await request.post("/api/admin/auth/login", {
       data: { email: staffEmail, password: staffPass },
     });
     expect(staffLogin.status()).toBe(200);
+
+    const staffNoMfaEnquiries = await request.get("/api/admin/enquiries");
+    expect(staffNoMfaEnquiries.status()).toBe(403);
+    const staffNoMfaJson = await staffNoMfaEnquiries.json();
+    expect(staffNoMfaJson.statusCode).toBe("MFA_ENROLLMENT_REQUIRED");
 
     const staffAccessStaffApi = await request.get("/api/admin/staff");
     expect(staffAccessStaffApi.status()).toBe(403);
@@ -243,18 +261,15 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     page,
     request,
   }) => {
-    const validTotp = generateTotpCode(mfaSecret);
     const loginRes = await page.request.post("/api/admin/auth/login", {
       headers: { "X-Forwarded-For": "203.0.113.10" },
-      data: { email: superEmail, password: superPass, mfaCode: validTotp },
+      data: {
+        email: superEmail,
+        password: superPass,
+        recoveryCode: recoveryCodes[0],
+      },
     });
-    if (loginRes.status() !== 200) {
-      const staffRes = await page.request.post("/api/admin/auth/login", {
-        headers: { "X-Forwarded-For": "203.0.113.11" },
-        data: { email: staffEmail, password: staffPass },
-      });
-      expect(staffRes.status()).toBe(200);
-    }
+    expect(loginRes.status()).toBe(200);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/admin");
@@ -367,17 +382,18 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
       path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_service_personal_loan_1440.png",
     });
 
-    // Responsive overflow check at 390px & 360px
-    for (const width of [390, 360]) {
+    // Responsive overflow check & settled screenshots at 1440px, 1024px, 768px, 390px, 360px
+    for (const width of [1440, 1024, 768, 390, 360]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto("/");
+      await page.waitForLoadState("networkidle");
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth
       );
       expect(overflow).toBe(false);
+      await page.screenshot({
+        path: `C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase4_public_home_${width}.png`,
+      });
     }
-    await page.screenshot({
-      path: "C:/Users/INDIA/.gemini/antigravity/brain/c088b55e-451f-4133-a892-dbacff0bb436/phase3_public_home_mobile_360.png",
-    });
   });
 });

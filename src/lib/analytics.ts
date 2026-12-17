@@ -1,17 +1,14 @@
-const BLOCKED_PII_KEYS = new Set([
-  "name",
-  "fullName",
-  "email",
-  "emailId",
-  "mobile",
-  "mobileNo",
-  "phone",
-  "message",
-  "pan",
-  "panCard",
-  "aadhaar",
-  "income",
-  "monthlyIncome",
+/**
+ * Explicit allowlist of permitted non-sensitive analytics parameters.
+ * No PII (names, phones, emails, credit info, messages, tokens) can ever pass.
+ */
+const ALLOWED_ANALYTICS_KEYS = new Set([
+  "service",
+  "source",
+  "category",
+  "calculator_type",
+  "article_slug",
+  "cta_location",
 ]);
 
 export type ChcAnalyticsEvent =
@@ -23,20 +20,16 @@ export type ChcAnalyticsEvent =
   | "calculator_used"
   | "blog_article_viewed";
 
-/**
- * Strips any potential PII keys and forwards non-sensitive event names only when
- * an analytics provider (GA4 / GTM / Meta Pixel) is explicitly configured.
- */
 export function sanitizeAnalyticsParams(
   params: Record<string, string | number | boolean | undefined> = {}
 ): Record<string, string | number | boolean> {
   const clean: Record<string, string | number | boolean> = {};
   for (const [k, v] of Object.entries(params)) {
     if (v === undefined) continue;
-    if (BLOCKED_PII_KEYS.has(k) || /email|phone|mobile|name|pan|aadhaar|message/i.test(k)) {
+    if (!ALLOWED_ANALYTICS_KEYS.has(k)) {
       continue;
     }
-    clean[k] = v;
+    clean[k] = typeof v === "string" ? v.slice(0, 100) : v;
   }
   return clean;
 }

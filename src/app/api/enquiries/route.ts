@@ -56,12 +56,16 @@ export async function POST(request: NextRequest) {
   const fullName = stripHtmlAndControl(String(body.fullName ?? "")).slice(0, 100);
   const mobileNo = String(body.mobileNo ?? "").replace(/\D/g, "");
   const email = stripHtmlAndControl(String(body.email ?? "")).slice(0, 120);
-  const city = stripHtmlAndControl(String(body.city ?? "")).slice(0, 60) || "Gurugram";
+  const city = stripHtmlAndControl(String(body.city ?? "")).slice(0, 60);
   const interestedService =
     stripHtmlAndControl(String(body.interestedService ?? "General Enquiry")).slice(0, 100) ||
     "General Enquiry";
   const message = stripHtmlAndControl(String(body.message ?? "")).slice(0, 600);
   const consent = Boolean(body.consent);
+  const promoConsent = Boolean(body.promoConsent);
+  const consentPolicyVersion =
+    stripHtmlAndControl(String(body.consentPolicyVersion ?? "v1.0-2026-12")).slice(0, 32) ||
+    "v1.0-2026-12";
   const sourcePage = stripHtmlAndControl(String(body.source ?? "Website Enquiry Form")).slice(0, 120);
   const referrer = stripHtmlAndControl(
     String(body.referrer ?? request.headers.get("referer") ?? "")
@@ -77,6 +81,9 @@ export async function POST(request: NextRequest) {
   }
   if (mobileNo.length !== 10) {
     return fail("Please enter a valid 10-digit mobile number.", 400, "INVALID_MOBILE");
+  }
+  if (city.length < 2) {
+    return fail("Please enter your city.", 400, "INVALID_CITY");
   }
   if (email && (!email.includes("@") || !email.includes("."))) {
     return fail("Please enter a valid email address.", 400, "INVALID_EMAIL");
@@ -136,6 +143,9 @@ export async function POST(request: NextRequest) {
         interestedService,
         message,
         consent: true,
+        consentAt: new Date(),
+        consentPolicyVersion,
+        promoConsent,
         sourcePage,
         referrer,
         utmSource,

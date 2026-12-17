@@ -17,8 +17,70 @@ import {
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies(undefined, { allowWithoutMfa: true });
   if (!guard.ok) return guard.response;
+
+  if (!guard.session.mfaEnabled) {
+    return ok({
+      mfaEnrollmentRequired: true,
+      admin: {
+        role: guard.session.role,
+        staffRole: guard.session.staffRole,
+        staffId: guard.session.adminUserId,
+        email: guard.session.email,
+        displayName: guard.session.displayName,
+        mfaEnabled: false,
+      },
+      metrics: {
+        totalEnquiries: 0,
+        newEnquiries: 0,
+        contactedEnquiries: 0,
+        followUpEnquiries: 0,
+        convertedEnquiries: 0,
+        closedEnquiries: 0,
+        registeredCustomers: 0,
+        activeServices: 0,
+        totalServices: 0,
+        activeProducts: 0,
+        publishedPages: 0,
+        publishedBlogs: 0,
+        openTickets: 0,
+      },
+      analytics: { enquiriesByService: [], enquiriesBySource: [] },
+      enquiries: [],
+      recentEnquiries: [],
+      upcomingFollowUps: [],
+      customers: [],
+      services: [],
+      products: [],
+      banks: [],
+      banners: [],
+      pages: [],
+      blogs: [],
+      faqs: [],
+      media: [],
+      navigation: { headerMenus: [], footerColumns: [], mobileLinks: [] },
+      settings: {
+        websiteName: "Credit Help Center",
+        tagline: "",
+        logoUrl: "/credit-help-center-logo.jpg",
+        faviconUrl: "/icon.jpg",
+        businessAddress: "",
+        contactNumber: "",
+        whatsappNumber: "",
+        supportEmail: "",
+        businessHours: "",
+        socialLinks: { linkedin: "", twitter: "", instagram: "" },
+        footerCopyright: "",
+        brandPrimaryColor: "#0968D5",
+        darkSurfaceColor: "#11141C",
+      },
+      cmsHomepage: { draft: null, published: null, revisions: [] },
+      staffUsers: [],
+      tickets: [],
+      auditLogs: [],
+    });
+  }
 
   const isSuperAdmin = guard.session.staffRole === "SUPER_ADMIN";
 

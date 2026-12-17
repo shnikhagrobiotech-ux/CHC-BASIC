@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { motion, useInView, useReducedMotion } from "framer-motion";
-import { ArrowRight, TrendingUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
 
 export interface IllustrativeBureau {
@@ -75,12 +76,11 @@ export default function HeroScoreGauge({
     >
       <div className="flex items-center justify-between gap-2 mb-3">
         <div>
-          <p className="text-sm font-medium text-[#111827]">Credit score preview</p>
-          <p className="text-xs text-[#525B6C]">Sample illustrative figure</p>
+          <p className="text-sm font-medium text-[#111827]">Credit profile illustration</p>
+          <p className="text-xs text-[#525B6C]">Sample educational visual</p>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs font-mono text-[#15803D]">
-          <TrendingUp className="w-3.5 h-3.5" strokeWidth={1.5} />
-          <span>{active.delta.replace(" vs prev. month", "")}</span>
+        <span className="inline-flex items-center gap-1 text-xs font-mono text-[#525B6C]">
+          <span>Illustrative</span>
         </span>
       </div>
 
@@ -158,14 +158,14 @@ export default function HeroScoreGauge({
         })}
       </div>
 
-      <button
-        type="button"
+      <Link
+        href="/enquiry?service=Credit%20Report%20Assistance"
         onClick={onActionClick}
         className="w-full h-10 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0968D5]"
       >
-        <span>Open credit report</span>
+        <span>Get Credit Report Assistance</span>
         <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
-      </button>
+      </Link>
     </div>
   );
 }

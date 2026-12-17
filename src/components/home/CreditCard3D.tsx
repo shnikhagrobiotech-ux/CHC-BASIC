@@ -118,7 +118,7 @@ export default function CreditCard3D({
                 strokeWidth="1"
               />
             </svg>
-            <span className="text-xs text-[#A3A9B8]">Illustrative card terms</span>
+            <span className="text-xs text-[#A3A9B8]">Illustrative card comparison</span>
           </div>
 
           <div className="flex items-end justify-between">

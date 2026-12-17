@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
   if (!validateCsrfOrigin(request)) {
     return fail("Cross-origin request rejected.", 403, "CSRF_ORIGIN_MISMATCH");
   }
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies(undefined, { allowWithoutMfa: true });
   if (!guard.ok) return guard.response;
 
   const clientIp = getClientIp(request);

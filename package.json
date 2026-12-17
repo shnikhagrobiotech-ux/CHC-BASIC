@@ -11,7 +11,9 @@
     "test:e2e": "playwright test",
     "db:push": "prisma db push",
     "db:migrate:json": "tsx scripts/migrate-json-to-sqlite.ts",
-    "db:backup": "tsx scripts/backup-db.ts"
+    "db:backup": "tsx scripts/backup-db.ts",
+    "db:backup:retention": "tsx scripts/backup-retention.ts",
+    "db:seed:blog-drafts": "tsx scripts/seed-blog-drafts.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

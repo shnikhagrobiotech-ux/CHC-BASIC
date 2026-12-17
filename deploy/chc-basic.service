@@ -1,0 +1,20 @@
+[Unit]
+Description=Credit Help Center (CHC-BASIC) Next.js Server
+After=network.target
+
+[Service]
+Type=simple
+User=chc
+Group=chc
+WorkingDirectory=/opt/chc-basic/current
+EnvironmentFile=/etc/chc-basic/.env
+ExecStart=/usr/bin/npm run start -- -H 127.0.0.1 -p 3010
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/chc-basic /opt/chc-basic/current/public/uploads /opt/chc-basic/current/logs
+
+[Install]
+WantedBy=multi-user.target

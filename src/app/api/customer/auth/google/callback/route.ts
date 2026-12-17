@@ -4,6 +4,7 @@ import {
   getClientIp,
   getCookieSecurityOptions,
   getCustomerSessionTtlMs,
+  sanitizeRedirectPath,
   SESSION_COOKIE_NAME,
 } from "@/lib/auth";
 import { generateSecureToken } from "@/lib/crypto-mfa";
@@ -145,7 +146,7 @@ export async function GET(request: NextRequest) {
     ipAddress: clientIp,
   });
 
-  const safeTarget = stateRow.redirectTo.startsWith("/") ? stateRow.redirectTo : "/myaccount/dashboard";
+  const safeTarget = sanitizeRedirectPath(stateRow.redirectTo, "/myaccount/dashboard");
   const res = NextResponse.redirect(new URL(safeTarget, siteUrl));
   res.cookies.set(
     SESSION_COOKIE_NAME,

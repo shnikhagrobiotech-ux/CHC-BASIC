@@ -170,10 +170,13 @@ model Enquiry {
   mobileNo          String
   email             String    @default("")
   city              String    @default("Gurugram")
-  interestedService String
-  message           String    @default("")
-  consent           Boolean   @default(true)
-  sourcePage        String    @default("/")
+  interestedService    String
+  message              String    @default("")
+  consent              Boolean   @default(false)
+  consentAt            DateTime?
+  consentPolicyVersion String    @default("v1.0-2026-12")
+  promoConsent         Boolean   @default(false)
+  sourcePage           String    @default("/")
   referrer          String    @default("")
   utmSource         String    @default("")
   utmMedium         String    @default("")

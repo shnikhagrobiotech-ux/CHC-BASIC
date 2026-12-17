@@ -2,7 +2,7 @@ import { ok, requireAdminFromCookies } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminFromCookies();
+  const guard = await requireAdminFromCookies(undefined, { allowWithoutMfa: true });
   if (!guard.ok) return guard.response;
 
   const user = await prisma.adminUser.findUnique({

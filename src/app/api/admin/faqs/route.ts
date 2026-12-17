@@ -20,7 +20,7 @@ function mapFaq(f: {
 }
 
 export async function GET() {
-  const guard = await requireAdminPermission("faqs.edit");
+  const guard = await requireAdminPermission(["faqs.edit", "faqs.publish"]);
   if (!guard.ok) return guard.response;
   await ensureDatabaseReady();
   const rows = await prisma.fAQ.findMany({ orderBy: { displayOrder: "asc" } });
@@ -32,7 +32,12 @@ export async function POST(request: NextRequest) {
   const guard = await requireAdminPermission("faqs.edit");
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("faqs.publish");
   const body = await request.json().catch(() => null);
+  if (body?.active === true && !canPublish) {
+    return fail("Forbidden: Missing faqs.publish permission.", 403, "FORBIDDEN_PUBLISH");
+  }
   const question = String(body?.question ?? "").trim();
   const answer = String(body?.answer ?? "").trim();
   if (!question || !answer) return fail("Question and answer are required.", 400);
@@ -46,7 +51,7 @@ export async function POST(request: NextRequest) {
       question,
       answer,
       displayOrder: Number(body?.displayOrder) || count + 1,
-      active: body?.active !== false,
+      active: canPublish ? body?.active !== false : false,
     },
   });
 
@@ -65,13 +70,26 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("faqs.edit");
+  const guard = await requireAdminPermission(["faqs.edit", "faqs.publish"]);
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("faqs.publish");
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
   const current = await prisma.fAQ.findUnique({ where: { id } });
   if (!current) return fail("FAQ not found.", 404);
+
+  if (
+    ((typeof body?.active === "boolean" && body.active !== current.active) || current.active) &&
+    !canPublish
+  ) {
+    return fail(
+      "Forbidden: Missing faqs.publish permission to modify or publish live FAQs.",
+      403,
+      "FORBIDDEN_PUBLISH"
+    );
+  }
 
   const updated = await prisma.fAQ.update({
     where: { id },
@@ -105,7 +123,7 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("faqs.edit");
+  const guard = await requireAdminPermission("faqs.publish");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

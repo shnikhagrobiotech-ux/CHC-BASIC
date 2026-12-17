@@ -4,7 +4,7 @@ import { ensureDatabaseReady, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminPermission("seo.edit");
+  const guard = await requireAdminPermission(["seo.edit", "seo.publish"]);
   if (!guard.ok) return guard.response;
   await ensureDatabaseReady();
 
@@ -56,7 +56,7 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("seo.edit");
+  const guard = await requireAdminPermission("seo.publish");
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);

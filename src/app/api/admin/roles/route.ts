@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   ensureRbacSeeded,
   SUPER_ONLY_PERMISSION_CODES,
+  VALID_PERMISSION_CODES,
   type DataScope,
 } from "@/lib/rbac";
 
@@ -94,6 +95,15 @@ export async function POST(request: NextRequest) {
     !VALID_SCOPES.has(supportScope)
   ) {
     return fail("Invalid data access scope.", 400);
+  }
+
+  const invalidPerms = permCodes.filter((c) => !VALID_PERMISSION_CODES.has(c));
+  if (invalidPerms.length > 0) {
+    return fail(
+      `Invalid or unrecognized permission code(s): ${invalidPerms.join(", ")}.`,
+      400,
+      "INVALID_PERMISSIONS"
+    );
   }
 
   // Prevent custom roles from granting protected Super Admin capabilities
@@ -187,6 +197,14 @@ export async function PATCH(request: NextRequest) {
     : null;
 
   if (permCodes) {
+    const invalidPerms = permCodes.filter((c) => !VALID_PERMISSION_CODES.has(c));
+    if (invalidPerms.length > 0) {
+      return fail(
+        `Invalid or unrecognized permission code(s): ${invalidPerms.join(", ")}.`,
+        400,
+        "INVALID_PERMISSIONS"
+      );
+    }
     const forbiddenPerms = permCodes.filter((c) => SUPER_ONLY_PERMISSION_CODES.has(c));
     if (forbiddenPerms.length > 0) {
       return fail(

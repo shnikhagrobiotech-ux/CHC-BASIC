@@ -65,19 +65,17 @@ export async function POST(request: NextRequest) {
 
   const { plaintextCodes, codeHashes } = generateRecoveryCodes(8);
 
-  await prisma.$transaction(async (tx) => {
-    await tx.adminRecoveryCode.deleteMany({
+  await prisma.$transaction([
+    prisma.adminRecoveryCode.deleteMany({
       where: { adminUserId: user.id },
-    });
-    for (const codeHash of codeHashes) {
-      await tx.adminRecoveryCode.create({
-        data: {
-          adminUserId: user.id,
-          codeHash,
-        },
-      });
-    }
-    await tx.adminUser.update({
+    }),
+    prisma.adminRecoveryCode.createMany({
+      data: codeHashes.map((codeHash) => ({
+        adminUserId: user.id,
+        codeHash,
+      })),
+    }),
+    prisma.adminUser.update({
       where: { id: user.id },
       data: {
         mfaEnabled: true,
@@ -87,8 +85,8 @@ export async function POST(request: NextRequest) {
         mfaFailedAttempts: 0,
         mfaLockedUntil: null,
       },
-    });
-  });
+    }),
+  ]);
 
   await revokeAllAdminSessions(user.id, guard.session.sessionId);
 

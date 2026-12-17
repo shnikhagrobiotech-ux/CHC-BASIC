@@ -23,6 +23,9 @@ async function listScopedCustomers(
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { enquiries: true, supportRequests: true } } },
   });
+  const supportOnlyView =
+    customerScope === "ASSIGNED" && enquiryScope === "NONE" && supportScope !== "NONE";
+
   return rows.map((c) => ({
     id: c.id,
     fullName: c.fullName,
@@ -30,11 +33,11 @@ async function listScopedCustomers(
     mobileVerified: c.mobileVerified,
     emailId: c.emailId ?? "",
     emailVerified: c.emailVerified,
-    authProvider: c.authProvider,
+    authProvider: supportOnlyView ? "" : c.authProvider,
     city: c.city,
-    source: c.source,
+    source: supportOnlyView ? "" : c.source,
     status: c.status as "Active" | "Inactive",
-    enquiryCount: c._count.enquiries,
+    enquiryCount: supportOnlyView ? 0 : c._count.enquiries,
     ticketCount: c._count.supportRequests,
     registeredAt: formatDisplayDate(c.registeredAt),
   }));

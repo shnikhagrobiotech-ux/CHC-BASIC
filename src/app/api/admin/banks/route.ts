@@ -27,7 +27,12 @@ function mapBank(b: {
 }
 
 export async function GET() {
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission([
+    "banks.view",
+    "banks.create",
+    "banks.edit",
+    "banks.publish",
+  ]);
   if (!guard.ok) return guard.response;
   await ensureDatabaseReady();
   const rows = await prisma.bankDirectory.findMany({ orderBy: { displayOrder: "asc" } });
@@ -36,10 +41,19 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission("banks.create");
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("banks.publish");
   const body = await request.json().catch(() => null);
+  if ((body?.active === true || body?.isVerifiedPartner === true) && !canPublish) {
+    return fail(
+      "Forbidden: Missing banks.publish permission to publish or verify institutions.",
+      403,
+      "FORBIDDEN_PUBLISH"
+    );
+  }
   const name = String(body?.name ?? "").trim();
   const slug = toSlug(String(body?.slug || name));
   if (!name || !slug) return fail("Bank/NBFC name and valid slug are required.", 400);
@@ -56,8 +70,8 @@ export async function POST(request: NextRequest) {
       logoUrl: String(body?.logoUrl ?? "/credit-help-center-logo.jpg").trim(),
       websiteUrl: String(body?.websiteUrl ?? "").trim(),
       category: ["Bank", "NBFC", "Card Issuer"].includes(body?.category) ? body.category : "Bank",
-      isVerifiedPartner: Boolean(body?.isVerifiedPartner),
-      active: body?.active !== false,
+      isVerifiedPartner: canPublish ? Boolean(body?.isVerifiedPartner) : false,
+      active: canPublish ? body?.active !== false : false,
       displayOrder: Number(body?.displayOrder) || count + 1,
       notes: String(body?.notes ?? "").trim(),
     },
@@ -78,13 +92,29 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission(["banks.edit", "banks.publish"]);
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("banks.publish");
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
   const current = await prisma.bankDirectory.findUnique({ where: { id } });
   if (!current) return fail("Institution not found.", 404);
+
+  if (
+    ((typeof body?.active === "boolean" && body.active !== current.active) ||
+      (typeof body?.isVerifiedPartner === "boolean" &&
+        body.isVerifiedPartner !== current.isVerifiedPartner) ||
+      current.active) &&
+    !canPublish
+  ) {
+    return fail(
+      "Forbidden: Missing banks.publish permission to modify or publish bank directory entries.",
+      403,
+      "FORBIDDEN_PUBLISH"
+    );
+  }
 
   const updated = await prisma.bankDirectory.update({
     where: { id },
@@ -119,7 +149,7 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!validateCsrfOrigin(request)) return fail("Cross-origin rejected.", 403, "CSRF_ORIGIN_MISMATCH");
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission("banks.delete");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

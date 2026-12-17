@@ -112,14 +112,14 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "Products",
         description: "Maintain verified informational loan and credit card listings.",
         icon: CreditCard,
-        requiredPermissions: ["products.edit"],
+        requiredPermissions: ["products.view", "products.create", "products.edit", "products.publish"],
       },
       {
         id: "banks",
         label: "Banks",
         description: "Manage bank, NBFC, and card issuer directory records.",
         icon: Building2,
-        requiredPermissions: ["products.edit"],
+        requiredPermissions: ["banks.view", "banks.create", "banks.edit", "banks.publish"],
       },
     ],
   },
@@ -173,14 +173,14 @@ const SIDEBAR_GROUPS: NavGroup[] = [
         label: "FAQs",
         description: "Manage frequently asked questions across categories and services.",
         icon: HelpCircle,
-        requiredPermissions: ["faqs.edit"],
+        requiredPermissions: ["faqs.edit", "faqs.publish"],
       },
       {
         id: "seo",
         label: "SEO",
         description: "Inspect meta titles, indexing controls, sitemap.xml, and robots.txt.",
         icon: Globe,
-        requiredPermissions: ["seo.edit"],
+        requiredPermissions: ["seo.edit", "seo.publish"],
       },
     ],
   },
@@ -952,49 +952,80 @@ export default function AdminDashboardPage() {
                       )}
                     </div>
 
-                    <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2.5">
-                      <h2 className="text-base font-medium">Website Overview &amp; Quick Actions</h2>
-                      <div className="grid grid-cols-3 gap-2 text-center text-xs py-1">
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.metrics.activeServices}</div>
-                          <div className="text-[#525B6C]">Services</div>
+                    {(has("services.edit") || has("blogs.create") || has("banners.edit") || has("homepage.edit")) ? (
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2.5">
+                        <h2 className="text-base font-medium">Website Overview &amp; Quick Actions</h2>
+                        <div className="grid grid-cols-3 gap-2 text-center text-xs py-1">
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.metrics.activeServices}</div>
+                            <div className="text-[#525B6C]">Services</div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.metrics.activeProducts}</div>
+                            <div className="text-[#525B6C]">Products</div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.metrics.publishedPages}</div>
+                            <div className="text-[#525B6C]">Pages</div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.metrics.publishedBlogs}</div>
+                            <div className="text-[#525B6C]">Blogs</div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.banners.filter((b) => b.active).length}</div>
+                            <div className="text-[#525B6C]">Banners</div>
+                          </div>
+                          <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
+                            <div className="text-lg font-medium">{data.metrics.openTickets}</div>
+                            <div className="text-[#525B6C]">Support</div>
+                          </div>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.metrics.activeProducts}</div>
-                          <div className="text-[#525B6C]">Products</div>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.metrics.publishedPages}</div>
-                          <div className="text-[#525B6C]">Pages</div>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.metrics.publishedBlogs}</div>
-                          <div className="text-[#525B6C]">Blogs</div>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.banners.filter((b) => b.active).length}</div>
-                          <div className="text-[#525B6C]">Banners</div>
-                        </div>
-                        <div className="p-2.5 rounded-lg bg-[#F5F7FA] dark:bg-[#1A1E28]">
-                          <div className="text-lg font-medium">{data.metrics.openTickets}</div>
-                          <div className="text-[#525B6C]">Support</div>
+                        <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
+                          {has("enquiries.view") && (
+                            <button onClick={() => selectTab("enquiries")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Manage Enquiries
+                            </button>
+                          )}
+                          {has("homepage.edit") && (
+                            <button onClick={() => selectTab("homepage")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Edit Homepage
+                            </button>
+                          )}
+                          {has("banners.edit") && (
+                            <button onClick={() => selectTab("banners")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Upload Banner
+                            </button>
+                          )}
+                          {has("blogs.create") && (
+                            <button onClick={() => selectTab("blogs")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Write Article
+                            </button>
+                          )}
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-2 pt-2 text-xs">
-                        <button onClick={() => selectTab("enquiries")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Manage Enquiries
-                        </button>
-                        <button onClick={() => selectTab("homepage")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Edit Homepage
-                        </button>
-                        <button onClick={() => selectTab("banners")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Upload Banner
-                        </button>
-                        <button onClick={() => selectTab("blogs")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
-                          Write Article
-                        </button>
+                    ) : (
+                      <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-5 space-y-2.5">
+                        <h2 className="text-base font-medium">Quick Actions</h2>
+                        <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+                          {has("enquiries.view") && (
+                            <button onClick={() => selectTab("enquiries")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Manage Enquiries
+                            </button>
+                          )}
+                          {has("customers.view") && (
+                            <button onClick={() => selectTab("customers")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              View Customers
+                            </button>
+                          )}
+                          {has("support.view") && (
+                            <button onClick={() => selectTab("support")} className="h-9 px-3 rounded-lg border border-slate-200 dark:border-white/10 text-left hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer font-medium">
+                              Support Queue
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
                 </div>
               </div>

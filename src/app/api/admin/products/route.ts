@@ -4,17 +4,31 @@ import { generatePrefixId, readProductsFromDb, writeAuditLog } from "@/lib/db-st
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission([
+    "products.view",
+    "products.create",
+    "products.edit",
+    "products.publish",
+  ]);
   if (!guard.ok) return guard.response;
   const products = await readProductsFromDb(false);
   return ok({ products });
 }
 
 export async function POST(request: NextRequest) {
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission("products.create");
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("products.publish");
   const body = await request.json().catch(() => null);
+  if (body?.active === true && !canPublish) {
+    return fail(
+      "Forbidden: Missing products.publish permission. Save as inactive draft first.",
+      403,
+      "FORBIDDEN_PUBLISH"
+    );
+  }
   const name = String(body?.name ?? "").trim();
   const lenderName = String(body?.lenderName ?? "").trim();
   if (!name || !lenderName) {
@@ -38,7 +52,7 @@ export async function POST(request: NextRequest) {
       ctaLabel: String(body?.ctaLabel ?? "Enquire Now").trim(),
       externalUrl: String(body?.externalUrl ?? "/enquiry").trim(),
       featured: Boolean(body?.featured),
-      active: body?.active !== false,
+      active: canPublish ? body?.active !== false : false,
       displayOrder: Number(body?.displayOrder) || count + 1,
       lastVerifiedAt: new Date(),
     },
@@ -58,14 +72,27 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission(["products.edit", "products.publish"]);
   if (!guard.ok) return guard.response;
 
+  const canPublish =
+    guard.session.isSuperAdmin || guard.session.permissions.includes("products.publish");
   const body = await request.json().catch(() => null);
   const id = String(body?.id ?? "");
   const current = await prisma.financialProduct.findUnique({ where: { id } });
   if (!current) {
     return fail("Product not found.", 404);
+  }
+
+  if (
+    ((typeof body?.active === "boolean" && body.active !== current.active) || current.active) &&
+    !canPublish
+  ) {
+    return fail(
+      "Forbidden: Missing products.publish permission to modify or publish live products.",
+      403,
+      "FORBIDDEN_PUBLISH"
+    );
   }
 
   const nextActive = typeof body?.active === "boolean" ? body.active : current.active;
@@ -123,7 +150,7 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const guard = await requireAdminPermission("products.edit");
+  const guard = await requireAdminPermission("products.delete");
   if (!guard.ok) return guard.response;
 
   const id = request.nextUrl.searchParams.get("id") ?? "";

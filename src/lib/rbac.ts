@@ -51,7 +51,17 @@ export const SYSTEM_PERMISSIONS: PermissionDef[] = [
   { code: "services.edit", module: "services", action: "edit", label: "Edit service drafts" },
   { code: "services.publish", module: "services", action: "publish", label: "Publish / unpublish services" },
 
-  { code: "products.edit", module: "products", action: "edit", label: "Manage products & banks" },
+  { code: "products.view", module: "products", action: "view", label: "View financial products" },
+  { code: "products.create", module: "products", action: "create", label: "Create product drafts" },
+  { code: "products.edit", module: "products", action: "edit", label: "Edit product drafts" },
+  { code: "products.publish", module: "products", action: "publish", label: "Publish / unpublish products" },
+  { code: "products.delete", module: "products", action: "delete", label: "Delete products" },
+
+  { code: "banks.view", module: "banks", action: "view", label: "View bank directory" },
+  { code: "banks.create", module: "banks", action: "create", label: "Create bank drafts" },
+  { code: "banks.edit", module: "banks", action: "edit", label: "Edit bank drafts" },
+  { code: "banks.publish", module: "banks", action: "publish", label: "Publish / verify banks" },
+  { code: "banks.delete", module: "banks", action: "delete", label: "Delete banks" },
 
   { code: "homepage.edit", module: "homepage", action: "edit", label: "Edit homepage drafts" },
   { code: "homepage.publish", module: "homepage", action: "publish", label: "Publish homepage live" },
@@ -72,8 +82,10 @@ export const SYSTEM_PERMISSIONS: PermissionDef[] = [
   { code: "blogs.edit", module: "blogs", action: "edit", label: "Edit blog drafts & submit for review" },
   { code: "blogs.publish", module: "blogs", action: "publish", label: "Approve, publish & archive blogs" },
 
-  { code: "faqs.edit", module: "faqs", action: "edit", label: "Manage FAQs" },
-  { code: "seo.edit", module: "seo", action: "edit", label: "Manage SEO settings" },
+  { code: "faqs.edit", module: "faqs", action: "edit", label: "Create / edit FAQ drafts" },
+  { code: "faqs.publish", module: "faqs", action: "publish", label: "Publish / delete FAQs" },
+  { code: "seo.edit", module: "seo", action: "edit", label: "View & prepare SEO metadata" },
+  { code: "seo.publish", module: "seo", action: "publish", label: "Publish global SEO settings" },
 
   { code: "support.view", module: "support", action: "view", label: "View support tickets" },
   { code: "support.reply", module: "support", action: "reply", label: "Reply to support tickets" },
@@ -86,6 +98,10 @@ export const SYSTEM_PERMISSIONS: PermissionDef[] = [
   { code: "audit.view", module: "audit", action: "view", label: "View immutable audit logs", isSuperOnly: true },
   { code: "settings.manage", module: "settings", action: "manage", label: "Manage site & security settings", isSuperOnly: true },
 ];
+
+export const VALID_PERMISSION_CODES = new Set(
+  SYSTEM_PERMISSIONS.map((p) => p.code)
+);
 
 export const SUPER_ONLY_PERMISSION_CODES = new Set(
   SYSTEM_PERMISSIONS.filter((p) => p.isSuperOnly).map((p) => p.code)
@@ -153,7 +169,14 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       "services.create",
       "services.edit",
       "services.publish",
+      "products.view",
+      "products.create",
       "products.edit",
+      "products.publish",
+      "banks.view",
+      "banks.create",
+      "banks.edit",
+      "banks.publish",
       "homepage.edit",
       "homepage.publish",
       "homepage.rollback",
@@ -168,7 +191,9 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       "blogs.edit",
       "blogs.publish",
       "faqs.edit",
+      "faqs.publish",
       "seo.edit",
+      "seo.publish",
     ],
   },
   {
@@ -182,12 +207,19 @@ export const SYSTEM_ROLES: SystemRoleDef[] = [
       "dashboard.view",
       "services.create",
       "services.edit",
+      "products.view",
+      "products.create",
+      "products.edit",
+      "banks.view",
+      "banks.create",
+      "banks.edit",
       "pages.edit",
       "banners.edit",
       "media.upload",
       "blogs.create",
       "blogs.edit",
       "faqs.edit",
+      "seo.edit",
     ],
   },
   {
@@ -276,6 +308,15 @@ export async function ensureRbacSeeded(force = false): Promise<void> {
         const permIds = SYSTEM_PERMISSIONS.map((p) => permMap.get(p.code)).filter(
           (id): id is string => Boolean(id)
         );
+        await prisma.rolePermission.createMany({
+          data: permIds.map((permissionId) => ({ roleId: existing.id, permissionId })),
+          skipDuplicates: true,
+        });
+      } else if (existing.isSystem) {
+        // Keep system role permissions synchronized with SYSTEM_ROLES definitions
+        const permIds = roleDef.permissions
+          .map((c) => permMap.get(c))
+          .filter((id): id is string => Boolean(id));
         await prisma.rolePermission.createMany({
           data: permIds.map((permissionId) => ({ roleId: existing.id, permissionId })),
           skipDuplicates: true,

@@ -109,11 +109,14 @@ export async function GET() {
   const canViewCustomers = has("customers.view") && s.customerScope !== "NONE";
   const canViewSupport = has("support.view") && s.supportScope !== "NONE";
   const canViewServices = has("services.create") || has("services.edit") || has("services.publish");
-  const canViewProducts = has("products.edit");
+  const canViewProducts =
+    has("products.view") || has("products.create") || has("products.edit") || has("products.publish");
+  const canViewBanks =
+    has("banks.view") || has("banks.create") || has("banks.edit") || has("banks.publish");
   const canViewBanners = has("banners.edit") || has("banners.publish");
   const canViewPages = has("pages.edit") || has("pages.publish");
   const canViewBlogs = has("blogs.create") || has("blogs.edit") || has("blogs.publish");
-  const canViewFaqs = has("faqs.edit");
+  const canViewFaqs = has("faqs.edit") || has("faqs.publish");
   const canViewMedia = has("media.upload") || has("media.delete");
   const canViewNav = has("navigation.edit");
   const canViewHomepage =
@@ -165,7 +168,7 @@ export async function GET() {
       : Promise.resolve([]),
     canViewServices ? readServicesFromDb(false) : Promise.resolve([]),
     canViewProducts ? readProductsFromDb(false) : Promise.resolve([]),
-    canViewProducts
+    canViewBanks
       ? prisma.bankDirectory.findMany({ orderBy: { displayOrder: "asc" } })
       : Promise.resolve([]),
     canViewBanners ? readBannersFromDb(false) : Promise.resolve([]),
@@ -241,6 +244,12 @@ export async function GET() {
     updatedAt: formatDisplayDate(e.updatedAt),
   }));
 
+  const supportOnlyCustomerView =
+    !s.isSuperAdmin &&
+    s.customerScope === "ASSIGNED" &&
+    s.enquiryScope === "NONE" &&
+    s.supportScope !== "NONE";
+
   const customers = customerRows.map((c) => ({
     id: c.id,
     fullName: c.fullName,
@@ -248,11 +257,11 @@ export async function GET() {
     mobileVerified: c.mobileVerified,
     emailId: c.emailId ?? "",
     emailVerified: c.emailVerified,
-    authProvider: c.authProvider,
+    authProvider: supportOnlyCustomerView ? "" : c.authProvider,
     city: c.city,
-    source: c.source,
+    source: supportOnlyCustomerView ? "" : c.source,
     status: c.status,
-    enquiryCount: c._count.enquiries,
+    enquiryCount: supportOnlyCustomerView ? 0 : c._count.enquiries,
     ticketCount: c._count.supportRequests,
     registeredAt: formatDisplayDate(c.registeredAt),
   }));

@@ -72,8 +72,15 @@ export async function POST(request: NextRequest) {
   await ensureRbacSeeded();
   const superRole = await prisma.role.findUnique({ where: { code: "SUPER_ADMIN" } });
   if (superRole) {
-    await prisma.adminUserRole.create({
-      data: {
+    await prisma.adminUserRole.upsert({
+      where: {
+        adminUserId_roleId: {
+          adminUserId: admin.id,
+          roleId: superRole.id,
+        },
+      },
+      update: {},
+      create: {
         adminUserId: admin.id,
         roleId: superRole.id,
         assignedBy: "Initial Setup",

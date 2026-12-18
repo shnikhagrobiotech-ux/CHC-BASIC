@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { generateTotpCode } from "../../src/lib/crypto-mfa";
 
 const RUN_ID = Date.now().toString(36);
 const ARTIFACT_DIR =
@@ -55,48 +54,7 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
   let createdProductId = "";
   let createdCustomRoleId = "";
 
-  async function loginAndEnrollMfa(
-    request: import("@playwright/test").APIRequestContext,
-    key: keyof typeof users,
-    ipHeader: string
-  ) {
-    const u = users[key];
-    const loginRes = await request.post("/api/admin/auth/login", {
-      headers: { "X-Forwarded-For": ipHeader },
-      data: { email: u.email, password: pass },
-    });
-    expect(loginRes.status()).toBe(200);
-
-    // Pre-MFA privileged access must return 403 MFA_ENROLLMENT_REQUIRED
-    const preMfa = await request.get("/api/admin/enquiries");
-    expect(preMfa.status()).toBe(403);
-    const preMfaJson = await preMfa.json();
-    expect(preMfaJson.statusCode).toBe("MFA_ENROLLMENT_REQUIRED");
-
-    const enrollRes = await request.post("/api/admin/auth/mfa/enroll");
-    expect(enrollRes.status()).toBe(200);
-    const enrollJson = await enrollRes.json();
-    u.mfaSecret = enrollJson.response.manualSecret;
-
-    // Invalid TOTP rejected
-    const badVerify = await request.post("/api/admin/auth/mfa/verify", {
-      data: { code: "000000" },
-    });
-    if (generateTotpCode(u.mfaSecret) !== "000000") {
-      expect(badVerify.status()).toBe(401);
-    }
-
-    const verifyRes = await request.post("/api/admin/auth/mfa/verify", {
-      data: { code: generateTotpCode(u.mfaSecret) },
-    });
-    expect(verifyRes.status()).toBe(200);
-    const verifyJson = await verifyRes.json();
-    u.recoveryCode = verifyJson.response.recoveryCodes[0];
-
-    await request.post("/api/admin/auth/logout");
-  }
-
-  test("1. Setup/Bootstrap Super Admin, create 6 role accounts & enroll mandatory MFA", async ({
+  test("1. Setup/Bootstrap Super Admin & create 5 role accounts", async ({
     request,
   }) => {
     test.setTimeout(240_000);
@@ -115,7 +73,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
         },
       });
       expect(setupPost.status()).toBe(200);
-      await loginAndEnrollMfa(request, "SUPER_ADMIN", "203.0.113.20");
     } else {
       // Reuse seeded QA Super Admin if DB already initialized
       users.SUPER_ADMIN.email = "qa-superadmin@credithelpcenter.local";
@@ -126,10 +83,7 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       headers: { "X-Forwarded-For": "203.0.113.21" },
       data: {
         email: users.SUPER_ADMIN.email,
-        password: users.SUPER_ADMIN.recoveryCode ? pass : "SuperAdmin#Test2026",
-        ...(users.SUPER_ADMIN.recoveryCode
-          ? { recoveryCode: users.SUPER_ADMIN.recoveryCode }
-          : {}),
+        password: setupJson?.response?.needsSetup ? pass : "SuperAdmin#Test2026",
       },
     });
     expect([200, 401]).toContain(superLogin.status());
@@ -223,24 +177,14 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
 
     await request.post("/api/admin/auth/logout");
 
-    // Enroll MFA for each created role account
-    let ipSuffix = 30;
-    for (const roleCode of [
-      "OPERATIONS_MANAGER",
-      "SALES_EXECUTIVE",
-      "WEBSITE_MANAGER",
-      "CONTENT_EXECUTIVE",
-      "SUPPORT_EXECUTIVE",
-    ] as const) {
-      await loginAndEnrollMfa(request, roleCode, `203.0.113.${ipSuffix++}`);
-    }
+    await request.post("/api/admin/auth/logout");
   });
 
   test("2. Enforce Sales, Website, Content, Support, and Operations boundaries + screenshots", async ({
     page,
   }) => {
     test.setTimeout(240_000);
-    if (!users.SALES_EXECUTIVE.recoveryCode) test.skip();
+    if (!users.SALES_EXECUTIVE.id) test.skip();
 
     // SALES_EXECUTIVE: sees only assigned enquiry, blocked from IDOR edit on other enquiry, blocked from assigning, blocked from CMS
     await page.request.post("/api/admin/auth/login", {
@@ -248,7 +192,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       data: {
         email: users.SALES_EXECUTIVE.email,
         password: pass,
-        recoveryCode: users.SALES_EXECUTIVE.recoveryCode,
       },
     });
     const salesEnqRes = await page.request.get("/api/admin/enquiries");
@@ -282,7 +225,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       data: {
         email: users.CONTENT_EXECUTIVE.email,
         password: pass,
-        recoveryCode: users.CONTENT_EXECUTIVE.recoveryCode,
       },
     });
     const directPub = await page.request.post("/api/admin/blogs", {
@@ -327,7 +269,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       data: {
         email: users.WEBSITE_MANAGER.email,
         password: pass,
-        recoveryCode: users.WEBSITE_MANAGER.recoveryCode,
       },
     });
     const webCust = await page.request.get("/api/admin/customers");
@@ -353,7 +294,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       data: {
         email: users.SUPPORT_EXECUTIVE.email,
         password: pass,
-        recoveryCode: users.SUPPORT_EXECUTIVE.recoveryCode,
       },
     });
     expect((await page.request.get("/api/admin/customers?export=csv")).status()).toBe(403);
@@ -370,7 +310,6 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
       data: {
         email: users.OPERATIONS_MANAGER.email,
         password: pass,
-        recoveryCode: users.OPERATIONS_MANAGER.recoveryCode,
       },
     });
     expect(
@@ -399,15 +338,15 @@ test.describe.serial("CHC-BASIC RBAC V2.1 Full Security & 6-Role Verification", 
   }) => {
     test.setTimeout(120_000);
     if (!users.SALES_EXECUTIVE.id) return;
-    // Log back in as Super Admin using TOTP or recovery code
+    // Log back in as Super Admin using password
     const loginRes = await page.request.post("/api/admin/auth/login", {
       headers: { "X-Forwarded-For": "203.0.113.49" },
       data: {
         email: users.SUPER_ADMIN.email,
-        password: users.SUPER_ADMIN.mfaSecret ? pass : "SuperAdmin#Test2026",
-        ...(users.SUPER_ADMIN.mfaSecret
-          ? { mfaCode: generateTotpCode(users.SUPER_ADMIN.mfaSecret) }
-          : {}),
+        password:
+          users.SUPER_ADMIN.email === "qa-superadmin@credithelpcenter.local"
+            ? "SuperAdmin#Test2026"
+            : pass,
       },
     });
     if (loginRes.status() !== 200) return;

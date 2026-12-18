@@ -1,13 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { generateTotpCode } from "../../src/lib/crypto-mfa";
 
 test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
   const superEmail = "qa-superadmin@credithelpcenter.local";
   const superPass = "SuperAdmin#Test2026";
   const staffEmail = "qa-staff@credithelpcenter.local";
   const staffPass = "StaffUser#Test2026";
-  let mfaSecret = "";
-  let recoveryCodes: string[] = [];
 
   test("1. Public website navigation & calculator accuracy", async ({ page }) => {
     await page.goto("/");
@@ -87,9 +84,10 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     expect(ssospOtp.status()).toBe(403);
   });
 
-  test("4. Admin setup, unauthorized rejection, login, MFA enrollment/verification, RBAC & logout", async ({
+  test("4. Admin setup, unauthorized rejection, password-only login, RBAC & logout", async ({
     request,
   }) => {
+    test.setTimeout(120_000);
     // Unauthenticated overview access must fail with 401
     const unauth = await request.get("/api/admin/overview");
     expect(unauth.status()).toBe(401);
@@ -123,40 +121,7 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     });
     expect(goodLogin.status()).toBe(200);
 
-    // Before MFA is enrolled, overview withholds business data and signals mfaEnrollmentRequired
-    const preMfaOverviewRes = await request.get("/api/admin/overview");
-    expect(preMfaOverviewRes.status()).toBe(200);
-    const preMfaOverviewJson = await preMfaOverviewRes.json();
-    expect(preMfaOverviewJson.response.mfaEnrollmentRequired).toBe(true);
-    expect(preMfaOverviewJson.response.enquiries).toHaveLength(0);
-
-    // Enroll TOTP MFA
-    const enrollRes = await request.post("/api/admin/auth/mfa/enroll");
-    expect(enrollRes.status()).toBe(200);
-    const enrollJson = await enrollRes.json();
-    mfaSecret = enrollJson.response.manualSecret;
-    expect(mfaSecret.length).toBeGreaterThan(10);
-
-    // Invalid TOTP rejected during activation
-    const badVerify = await request.post("/api/admin/auth/mfa/verify", {
-      data: { code: "000000" },
-    });
-    if (generateTotpCode(mfaSecret) !== "000000") {
-      expect(badVerify.status()).toBe(401);
-    }
-
-    // Valid TOTP activates MFA and issues recovery codes
-    const validTotp = generateTotpCode(mfaSecret);
-    const goodVerify = await request.post("/api/admin/auth/mfa/verify", {
-      data: { code: validTotp },
-    });
-    expect(goodVerify.status()).toBe(200);
-    const verifyJson = await goodVerify.json();
-    expect(verifyJson.response.mfaEnabled).toBe(true);
-    expect(verifyJson.response.recoveryCodes).toHaveLength(8);
-    recoveryCodes = verifyJson.response.recoveryCodes;
-
-    // After MFA is active, persisted enquiry appears in Admin Overview
+    // Persisted enquiry appears in Admin Overview immediately without MFA gate
     const overviewRes = await request.get("/api/admin/overview");
     expect(overviewRes.status()).toBe(200);
     const overviewJson = await overviewRes.json();
@@ -166,11 +131,9 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
       )
     ).toBe(true);
 
-    // Super Admin cannot disable mandatory MFA
-    const disableAttempt = await request.post("/api/admin/auth/mfa/disable", {
-      data: { password: superPass, code: validTotp },
-    });
-    expect(disableAttempt.status()).toBe(403);
+    // Disabled MFA endpoints return 410
+    const mfaEnrollAttempt = await request.post("/api/admin/auth/mfa/enroll");
+    expect(mfaEnrollAttempt.status()).toBe(410);
 
     // Create STAFF user as Super Admin
     const createStaff = await request.post("/api/admin/staff", {
@@ -189,22 +152,11 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
     const postLogoutOverview = await request.get("/api/admin/overview");
     expect(postLogoutOverview.status()).toBe(401);
 
-    // Replayed TOTP code from same step must be rejected on login
-    const replayLogin = await request.post("/api/admin/auth/login", {
-      data: { email: superEmail, password: superPass, mfaCode: validTotp },
-    });
-    expect(replayLogin.status()).toBe(401);
-
-    // Log in as STAFF (no MFA enrolled yet) and verify mandatory MFA blocks privileged APIs
+    // Log in as STAFF and verify RBAC restrictions (denied staff/audit/export)
     const staffLogin = await request.post("/api/admin/auth/login", {
       data: { email: staffEmail, password: staffPass },
     });
     expect(staffLogin.status()).toBe(200);
-
-    const staffNoMfaEnquiries = await request.get("/api/admin/enquiries");
-    expect(staffNoMfaEnquiries.status()).toBe(403);
-    const staffNoMfaJson = await staffNoMfaEnquiries.json();
-    expect(staffNoMfaJson.statusCode).toBe("MFA_ENROLLMENT_REQUIRED");
 
     const staffAccessStaffApi = await request.get("/api/admin/staff");
     expect(staffAccessStaffApi.status()).toBe(403);
@@ -273,7 +225,6 @@ test.describe.serial("CHC-BASIC Phase 1 Security & Database Workflows", () => {
       data: {
         email: superEmail,
         password: superPass,
-        recoveryCode: recoveryCodes[0],
       },
     });
     expect(loginRes.status()).toBe(200);

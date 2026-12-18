@@ -33,7 +33,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import AdminMfaModal from "@/components/AdminMfaModal";
 import {
   CustomersModule,
   EnquiriesModule,
@@ -248,7 +247,6 @@ export default function AdminDashboardPage() {
   const [darkMode, setDarkMode] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState("");
-  const [mfaModalOpen, setMfaModalOpen] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -606,20 +604,6 @@ export default function AdminDashboardPage() {
             <div className="flex items-center gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => setMfaModalOpen(true)}
-                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border cursor-pointer ${
-                  data.admin.mfaEnabled
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300"
-                    : "border-amber-300 bg-amber-50 text-amber-800"
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">
-                  {data.admin.mfaEnabled ? "MFA Active" : "Enroll MFA"}
-                </span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setDarkMode(!darkMode)}
                 aria-label="Toggle dark mode"
                 className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-white/10 cursor-pointer"
@@ -638,21 +622,6 @@ export default function AdminDashboardPage() {
               <span className="hidden md:inline text-[13px] text-[#525B6C] pl-1">{data.admin.displayName}</span>
             </div>
           </header>
-
-          {!data.admin.mfaEnabled && (
-            <div className="mx-4 sm:mx-6 mt-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span>
-                <strong>Security Policy:</strong> Authenticator TOTP MFA is mandatory before accessing administrative modules.
-              </span>
-              <button
-                type="button"
-                onClick={() => setMfaModalOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-amber-900 text-white font-medium cursor-pointer"
-              >
-                Enroll TOTP MFA
-              </button>
-            </div>
-          )}
 
           {toast && (
             <div className="fixed bottom-5 right-5 z-50 bg-[#11141C] text-white text-xs px-4 py-2.5 rounded-xl shadow-lg border border-white/10">
@@ -697,23 +666,7 @@ export default function AdminDashboardPage() {
               )}
             </div>
 
-            {!data.admin.mfaEnabled ? (
-              <div className="bg-white dark:bg-[#11141C] rounded-xl border border-slate-200 dark:border-white/10 p-6 sm:p-8 max-w-xl">
-                <h2 className="text-base font-medium text-[#111827] dark:text-white">
-                  MFA enrollment required
-                </h2>
-                <p className="text-xs text-[#525B6C] dark:text-[#A3A9B8] mt-1.5 leading-relaxed">
-                  Your administrator account does not have Authenticator TOTP MFA enabled yet. Enroll an authenticator app and save your recovery codes to unlock Enquiries, Services, Homepage CMS, and all administrative modules.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setMfaModalOpen(true)}
-                  className="mt-4 inline-flex items-center gap-2 h-9 px-4 rounded-lg bg-[#0968D5] hover:bg-[#0652AD] text-white text-xs font-medium cursor-pointer transition-colors"
-                >
-                  Enroll TOTP MFA
-                </button>
-              </div>
-            ) : !(
+            {!(
                 Boolean(data.admin.isSuperAdmin) ||
                 data.admin.staffRole === "SUPER_ADMIN" ||
                 (!activeMeta.superOnly &&
@@ -1073,14 +1026,6 @@ export default function AdminDashboardPage() {
           </main>
         </div>
       </div>
-
-      <AdminMfaModal
-        open={mfaModalOpen}
-        onClose={() => {
-          setMfaModalOpen(false);
-          fetchOverview();
-        }}
-      />
     </div>
   );
 }

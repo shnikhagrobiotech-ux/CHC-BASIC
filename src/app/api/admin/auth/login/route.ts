@@ -10,19 +10,12 @@ import {
   ok,
   validateCsrfOrigin,
 } from "@/lib/auth";
-import {
-  decryptMfaSecret,
-  normalizeRecoveryCode,
-  sha256Hex,
-  verifyTotpCode,
-} from "@/lib/crypto-mfa";
 import { ensureDatabaseReady, writeAuditLog } from "@/lib/db-store";
 import { prisma } from "@/lib/prisma";
 import { verifyPasswordScrypt } from "@/lib/seed-v1";
 import type { StaffRole } from "@/lib/types";
 
 const MAX_FAILED_LOGINS = 5;
-const MAX_MFA_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
 export async function POST(request: NextRequest) {
@@ -41,8 +34,6 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const email = String(body?.email ?? "").trim().toLowerCase();
   const password = String(body?.password ?? "");
-  const mfaCode = String(body?.mfaCode ?? "").trim();
-  const recoveryCode = String(body?.recoveryCode ?? "").trim();
 
   if (!email || !password) {
     return fail("Email and password are required.", 400, "MISSING_CREDENTIALS");
@@ -95,122 +86,15 @@ export async function POST(request: NextRequest) {
     return fail("Invalid email or password for admin access.", 401, "INVALID_ADMIN_CREDENTIALS");
   }
 
-  let matchedStep: number | undefined;
-  let usedRecoveryCodeId: string | undefined;
-
-  if (staff.mfaEnabled) {
-    if (staff.mfaLockedUntil && staff.mfaLockedUntil.getTime() > Date.now()) {
-      return fail(
-        "MFA temporarily locked due to repeated failed verification attempts.",
-        429,
-        "MFA_LOCKED"
-      );
-    }
-
-    if (!mfaCode && !recoveryCode) {
-      return fail(
-        "Authenticator TOTP code or recovery code is required.",
-        401,
-        "MFA_REQUIRED"
-      );
-    }
-
-    if (recoveryCode) {
-      const normalized = normalizeRecoveryCode(recoveryCode);
-      const codeHash = sha256Hex(normalized);
-      const record = await prisma.adminRecoveryCode.findFirst({
-        where: {
-          adminUserId: staff.id,
-          codeHash,
-          usedAt: null,
-        },
-      });
-      if (!record) {
-        const nextMfaFails = staff.mfaFailedAttempts + 1;
-        await prisma.adminUser.update({
-          where: { id: staff.id },
-          data: {
-            mfaFailedAttempts: nextMfaFails,
-            mfaLockedUntil:
-              nextMfaFails >= MAX_MFA_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MS) : null,
-          },
-        });
-        await writeAuditLog({
-          actor: staff.email,
-          adminUserId: staff.id,
-          entityType: "Staff",
-          entityId: staff.id,
-          action: "Failed MFA Recovery",
-          summary: `Invalid recovery code submitted (${nextMfaFails}/${MAX_MFA_ATTEMPTS}).`,
-          ipAddress: clientIp,
-        });
-        return fail("Invalid recovery code.", 401, "INVALID_MFA_CODE");
-      }
-      usedRecoveryCodeId = record.id;
-    } else {
-      if (!staff.mfaSecretEncrypted) {
-        return fail("MFA secret unavailable. Contact Super Admin.", 500, "MFA_MISCONFIGURED");
-      }
-      const secret = decryptMfaSecret(staff.mfaSecretEncrypted);
-      const check = verifyTotpCode({
-        secret,
-        code: mfaCode,
-        lastUsedStep: staff.mfaLastUsedStep,
-      });
-
-      if (!check.valid || check.step === undefined) {
-        const nextMfaFails = staff.mfaFailedAttempts + 1;
-        await prisma.adminUser.update({
-          where: { id: staff.id },
-          data: {
-            mfaFailedAttempts: nextMfaFails,
-            mfaLockedUntil:
-              nextMfaFails >= MAX_MFA_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MS) : null,
-          },
-        });
-        await writeAuditLog({
-          actor: staff.email,
-          adminUserId: staff.id,
-          entityType: "Staff",
-          entityId: staff.id,
-          action: check.replayed ? "MFA Replay Blocked" : "Failed MFA Code",
-          summary: check.replayed
-            ? "Blocked replayed authenticator TOTP code."
-            : `Rejected invalid authenticator TOTP code (${nextMfaFails}/${MAX_MFA_ATTEMPTS}).`,
-          ipAddress: clientIp,
-        });
-        return fail(
-          check.replayed
-            ? "This TOTP code was already used. Wait for the next 30-second code."
-            : "Invalid authenticator MFA code.",
-          401,
-          check.replayed ? "MFA_REPLAY_BLOCKED" : "INVALID_MFA_CODE"
-        );
-      }
-      matchedStep = check.step;
-    }
-  }
-
-  // Finalize login inside transaction (update counters, replay step, recovery code consumption)
+  // Finalize login inside transaction (reset failed login counters)
   const now = new Date();
-  await prisma.$transaction(async (tx) => {
-    if (usedRecoveryCodeId) {
-      await tx.adminRecoveryCode.update({
-        where: { id: usedRecoveryCodeId },
-        data: { usedAt: now },
-      });
-    }
-    await tx.adminUser.update({
-      where: { id: staff.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        mfaFailedAttempts: 0,
-        mfaLockedUntil: null,
-        ...(matchedStep !== undefined ? { mfaLastUsedStep: matchedStep } : {}),
-        lastLoginAt: now,
-      },
-    });
+  await prisma.adminUser.update({
+    where: { id: staff.id },
+    data: {
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: now,
+    },
   });
 
   const ttlMs = getAdminSessionTtlMs();
@@ -229,8 +113,8 @@ export async function POST(request: NextRequest) {
     adminUserId: staff.id,
     entityType: "Staff",
     entityId: staff.id,
-    action: usedRecoveryCodeId ? "Admin Sign In (Recovery Code)" : "Admin Sign In",
-    summary: `Signed in as ${staff.role}${staff.mfaEnabled ? " with MFA" : ""}.`,
+    action: "Admin Sign In",
+    summary: `Signed in as ${staff.role}.`,
     ipAddress: clientIp,
   });
 
@@ -239,7 +123,6 @@ export async function POST(request: NextRequest) {
     staffRole: staff.role,
     email: staff.email,
     displayName: staff.name,
-    mfaEnabled: staff.mfaEnabled,
   });
 
   res.cookies.set(

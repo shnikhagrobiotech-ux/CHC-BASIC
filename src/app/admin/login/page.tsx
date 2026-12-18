@@ -15,10 +15,6 @@ export default function AdminLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [setupToken, setSetupToken] = useState("");
-  const [mfaRequired, setMfaRequired] = useState(false);
-  const [mfaCode, setMfaCode] = useState("");
-  const [useRecovery, setUseRecovery] = useState(false);
-  const [recoveryCode, setRecoveryCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -69,14 +65,10 @@ export default function AdminLoginPage() {
         body: JSON.stringify({
           email,
           password,
-          ...(useRecovery ? { recoveryCode } : { mfaCode }),
         }),
       });
       const data = await res.json();
       if (!res.ok || !data?.status) {
-        if (data?.statusCode === "MFA_REQUIRED") {
-          setMfaRequired(true);
-        }
         setError(data?.statusMessage || "Admin authentication failed");
         return;
       }
@@ -263,71 +255,6 @@ export default function AdminLoginPage() {
                   />
                 </div>
               </div>
-
-              {mfaRequired && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-medium text-[#111827]">
-                      {useRecovery ? "One-time recovery code" : "Authenticator 6-digit TOTP"}
-                    </label>
-                    <div>
-                <label className="block text-xs font-medium text-[#111827] mb-1.5">
-                  Admin setup token
-                </label>
-                <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
-                  <ShieldCheck className="w-4 h-4 text-[#525B6C] mr-2.5 shrink-0" strokeWidth={1.5} />
-                  <input
-                    type="password"
-                    value={setupToken}
-                    onChange={(e) => setSetupToken(e.target.value)}
-                    placeholder="Server-configured ADMIN_SETUP_TOKEN"
-                    className="flex-1 text-sm outline-none text-[#111827]"
-                    required
-                  />
-                </div>
-              </div>
-
-              <button
-                      type="button"
-                      onClick={() => {
-                        setUseRecovery(!useRecovery);
-                        setMfaCode("");
-                        setRecoveryCode("");
-                      }}
-                      className="text-xs text-[#0968D5] hover:underline cursor-pointer"
-                    >
-                      {useRecovery ? "Use authenticator code" : "Use recovery code"}
-                    </button>
-                  </div>
-                  <div className="flex items-center border border-slate-900/[0.15] rounded-lg px-3 py-2 focus-within:border-[#0968D5]">
-                    <ShieldCheck
-                      className="w-4 h-4 text-[#0968D5] mr-2.5 shrink-0"
-                      strokeWidth={1.5}
-                    />
-                    {useRecovery ? (
-                      <input
-                        type="text"
-                        maxLength={12}
-                        value={recoveryCode}
-                        onChange={(e) => setRecoveryCode(e.target.value.toUpperCase())}
-                        placeholder="XXXX-XXXX"
-                        className="flex-1 text-sm font-mono outline-none text-[#111827]"
-                        required
-                      />
-                    ) : (
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={mfaCode}
-                        onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
-                        placeholder="6-digit verification code"
-                        className="flex-1 text-sm font-mono outline-none text-[#111827]"
-                        required
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
 
               <button
                 type="submit"

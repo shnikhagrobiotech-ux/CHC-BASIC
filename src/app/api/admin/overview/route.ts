@@ -45,63 +45,6 @@ export async function GET() {
     mfaEnabled: s.mfaEnabled,
   };
 
-  if (!s.mfaEnabled) {
-    return ok({
-      mfaEnrollmentRequired: true,
-      admin: adminMeta,
-      metrics: {
-        totalEnquiries: 0,
-        newEnquiries: 0,
-        contactedEnquiries: 0,
-        followUpEnquiries: 0,
-        convertedEnquiries: 0,
-        closedEnquiries: 0,
-        registeredCustomers: 0,
-        activeServices: 0,
-        totalServices: 0,
-        activeProducts: 0,
-        publishedPages: 0,
-        publishedBlogs: 0,
-        openTickets: 0,
-      },
-      analytics: { enquiriesByService: [], enquiriesBySource: [] },
-      enquiries: [],
-      recentEnquiries: [],
-      upcomingFollowUps: [],
-      customers: [],
-      services: [],
-      products: [],
-      banks: [],
-      banners: [],
-      pages: [],
-      blogs: [],
-      faqs: [],
-      media: [],
-      navigation: { headerMenus: [], footerColumns: [], mobileLinks: [] },
-      settings: {
-        websiteName: "Credit Help Center",
-        tagline: "",
-        logoUrl: "/credit-help-center-logo.jpg",
-        faviconUrl: "/icon.jpg",
-        businessAddress: "",
-        contactNumber: "",
-        whatsappNumber: "",
-        supportEmail: "",
-        businessHours: "",
-        socialLinks: { linkedin: "", twitter: "", instagram: "" },
-        footerCopyright: "",
-        brandPrimaryColor: "#0968D5",
-        darkSurfaceColor: "#11141C",
-      },
-      cmsHomepage: { draft: null, published: null, revisions: [] },
-      staffUsers: [],
-      roles: [],
-      allPermissions: [],
-      tickets: [],
-      auditLogs: [],
-    });
-  }
-
   await ensureRbacSeeded();
 
   const has = (perm: string) => s.isSuperAdmin || s.permissions.includes(perm);
